@@ -259,7 +259,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                         <li>Approve at least one template</li>
                                         <li>Paste webhook URL under Webhooks</li>
                                     </ol>
-                                    <?php if (function_exists('can') && can('settings.view')): ?>
+                                    <?php if ($platformMode || (function_exists('can') && can('settings.view'))): ?>
                                         <button type="button" class="btn btn-wa w-100" id="btnTestCheerio">
                                             <i class="fas fa-plug me-1"></i> Test connection
                                         </button>
@@ -402,7 +402,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                         <li>Or paste a System User token, Phone Number ID, and WABA ID below</li>
                                         <li>Public HTTPS webhook under Webhooks tab</li>
                                     </ol>
-                                    <?php if (function_exists('can') && can('settings.view')): ?>
+                                    <?php if ($platformMode || (function_exists('can') && can('settings.view'))): ?>
                                         <button type="button" class="btn btn-wa w-100" id="btnTestMeta">
                                             <i class="fas fa-plug me-1"></i> Test connection
                                         </button>

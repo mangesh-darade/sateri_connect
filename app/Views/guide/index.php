@@ -117,7 +117,77 @@
     padding: .7rem .95rem;
     margin: .85rem 0;
 }
-.guide-callout p { margin: 0; }
+.guide-callout p { margin: 0 0 .3rem; }
+.guide-callout p:last-child { margin-bottom: 0; }
+.guide-callout ul { margin: .25rem 0 0; padding-left: 1.15rem; }
+.guide-callout li { margin: .18rem 0; }
+.guide-callout-title {
+ font-family: var(--font-display);
+ font-size: .72rem;
+ font-weight: 700;
+ letter-spacing: .08em;
+ text-transform: uppercase;
+ margin-bottom: .35rem;
+}
+.guide-callout-prereq { background: #eef6ff; border-color: #cfe2fb; border-left-color: #2563eb; }
+.guide-callout-prereq .guide-callout-title { color: #1d4ed8; }
+.guide-callout-warning { background: #fff7ed; border-color: #fde0c2; border-left-color: #ea580c; }
+.guide-callout-warning .guide-callout-title { color: #c2410c; }
+.guide-callout-tip { background: #f0fdf4; border-color: #c9efd6; border-left-color: #16a34a; }
+.guide-callout-tip .guide-callout-title { color: #15803d; }
+.guide-body h2.guide-h:not(.guide-step) {
+ padding: .6rem .9rem;
+ background: linear-gradient(90deg, #f1f7f5, transparent);
+ border-left: 4px solid var(--wa-green, #25d366);
+ border-radius: 8px;
+}
+.guide-body h3.guide-h:not(.guide-step) {
+ display: flex;
+ align-items: center;
+ gap: .5rem;
+ font-size: .8rem;
+ text-transform: uppercase;
+ letter-spacing: .06em;
+}
+.guide-body h3.guide-h:not(.guide-step)::before {
+ content: '';
+ width: 8px;
+ height: 8px;
+ border-radius: 50%;
+ background: var(--wa-green, #25d366);
+}
+.guide-body .guide-table { font-size: .84rem; }
+.guide-body .guide-table td { vertical-align: top; }
+.guide-body .guide-table tbody tr:nth-child(even) { background: #fafcfb; }
+.guide-body code { background: #eef3f1; color: #0f5c4d; padding: .08rem .35rem; border-radius: 5px; font-size: .82em; }
+.guide-body .guide-code code { background: transparent; color: inherit; padding: 0; }
+.guide-body ol { counter-reset: gstep; list-style: none; padding-left: 0; }
+.guide-body ol > li {
+ counter-increment: gstep;
+ position: relative;
+ padding: .45rem .7rem .45rem 2.5rem;
+ margin: .35rem 0;
+ border: 1px solid var(--border);
+ border-radius: 10px;
+ background: var(--surface);
+}
+.guide-body ol > li::before {
+ content: counter(gstep);
+ position: absolute;
+ left: .6rem;
+ top: .5rem;
+ width: 1.4rem;
+ height: 1.4rem;
+ border-radius: 50%;
+ background: #152029;
+ color: #fff;
+ font-size: .72rem;
+ font-weight: 700;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+}
+.guide-body ol > li::marker { content: ''; }
 .guide-checklist { list-style: none; padding-left: 0; }
 .guide-checklist li { margin: .35rem 0; }
 .guide-checklist input { margin-right: .4rem; }

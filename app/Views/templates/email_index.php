@@ -336,7 +336,10 @@ $(function () {
     // Open Edit Modal
     $(document).on('click', '.js-edit-email-template', function () {
         var $btn = $(this);
-        $('#tplModalTitle').html('<i class="fas fa-pen text-primary me-2"></i>Edit Email Template #' + $btn.data('id'));
+        var tplName = String($btn.data('name') || '').trim();
+        $('#tplModalTitle')
+            .html('<i class="fas fa-pen text-primary me-2"></i>')
+            .append(document.createTextNode(tplName !== '' ? 'Edit Email Template: ' + tplName : 'Edit Email Template'));
         $('#tpl_id').val($btn.data('id'));
         $('#tpl_name').val($btn.data('name'));
         $('#tpl_subject').val($btn.data('subject'));

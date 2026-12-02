@@ -287,12 +287,37 @@ class Guide extends BaseController
             }
 
             if (preg_match('/^>\s?(.*)$/', $line)) {
-                $parts = [];
+                $rawLines = [];
                 while ($i < $n && preg_match('/^>\s?(.*)$/', $lines[$i], $bm)) {
-                    $parts[] = $this->inline($bm[1]);
+                    $rawLines[] = $bm[1];
                     $i++;
                 }
-                $html .= '<blockquote class="guide-callout"><p>' . implode('<br>', $parts) . "</p></blockquote>\n";
+                $variant = 'note';
+                $title   = '';
+                if (preg_match('/^\*\*(Pre-requisites|Warning|Tip)\*\*\s*$/', trim($rawLines[0]), $vm)) {
+                    $title   = $vm[1];
+                    $variant = $title === 'Pre-requisites' ? 'prereq' : strtolower($title);
+                    array_shift($rawLines);
+                }
+                $inner = '';
+                $items = [];
+                foreach ($rawLines as $rawLine) {
+                    if (preg_match('/^[-*]\s+(.+)$/', $rawLine, $im)) {
+                        $items[] = '<li>' . $this->inline($im[1]) . '</li>';
+                        continue;
+                    }
+                    if ($items !== []) {
+                        $inner .= '<ul>' . implode('', $items) . '</ul>';
+                        $items = [];
+                    }
+                    $inner .= '<p>' . $this->inline($rawLine) . '</p>';
+                }
+                if ($items !== []) {
+                    $inner .= '<ul>' . implode('', $items) . '</ul>';
+                }
+                $html .= '<blockquote class="guide-callout guide-callout-' . $variant . '">'
+                    . ($title !== '' ? '<div class="guide-callout-title">' . $title . '</div>' : '')
+                    . $inner . "</blockquote>\n";
                 continue;
             }
 
