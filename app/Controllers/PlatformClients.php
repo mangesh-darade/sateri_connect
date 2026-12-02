@@ -122,7 +122,7 @@ class PlatformClients extends BaseController
         }
 
         return view('platform/meta_tech', [
-            'pageTitle'          => 'Embedded Signup (Tech Provider)',
+            'pageTitle'          => 'Embedded Signup',
             'navActive'          => 'meta-tech',
             'canEditTech'        => true,
             'ownsAllClients'     => $repo->isPrimaryPlatformAdmin($this->platformAdminId()),
