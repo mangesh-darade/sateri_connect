@@ -419,8 +419,8 @@ class PlatformWallet extends BaseController
             $max = max($max, (float) $c['net_spent']);
         }
 
-        $sortKeys = [0 => 'name', 1 => 'balance', 2 => 'recharged', 3 => 'net_spent', 4 => 'margin', 6 => 'messages', 7 => 'sent', 8 => 'delivered', 9 => 'failed', 10 => 'replies'];
-        $sk  = $sortKeys[(int) ($get['order'][0]['column'] ?? 3)] ?? 'net_spent';
+        $sortKeys = [0 => 'name', 1 => 'balance', 2 => 'recharged', 3 => 'spent', 4 => 'net_spent', 5 => 'margin', 7 => 'messages', 8 => 'sent', 9 => 'delivered', 10 => 'failed', 11 => 'replies'];
+        $sk  = $sortKeys[(int) ($get['order'][0]['column'] ?? 4)] ?? 'net_spent';
         $mul = strtolower((string) ($get['order'][0]['dir'] ?? 'desc')) === 'asc' ? 1 : -1;
         usort($clients, static fn (array $a, array $b): int => ($sk === 'name' ? strcasecmp((string) $a['name'], (string) $b['name']) : ((float) $a[$sk] <=> (float) $b[$sk])) * $mul);
 
@@ -437,6 +437,7 @@ class PlatformWallet extends BaseController
                 'enabled'       => (bool) $c['enabled'],
                 'balance'       => $native((float) $c['balance'], $cur),
                 'recharged'     => $native((float) $c['recharged'], $cur),
+                'spent'         => $native((float) $c['spent'], $cur),
                 'net_spent'     => $native((float) $c['net_spent'], $cur),
                 'margin'        => $native((float) $c['margin'], $cur),
                 'margin_pos'    => (float) $c['margin'] > 0,

@@ -228,7 +228,7 @@ sort($window);
     <div class="platform-table-wrap">
         <table class="platform-table pfw-table" id="pfwClients" style="width:100%">
             <thead><tr>
-                <th>Client</th><th class="num">Balance</th><th class="num">Recharged</th><th class="num">Net spent</th><th class="num">Margin</th>
+                <th>Client</th><th class="num">Balance</th><th class="num">Recharged</th><th class="num">Spent</th><th class="num">Net spent</th><th class="num">Margin</th>
                 <th class="pfw-share-col">Share of spend</th>
                 <th class="num">Paid msgs</th><th class="num">Sent</th><th class="num">Delivered</th><th class="num">Failed</th><th class="num">Replies</th>
             </tr></thead>
@@ -277,7 +277,7 @@ sort($window);
 
     AppDT.table('#pfwClients', {
         url: url('clients'),
-        order: [[3, 'desc']],
+        order: [[4, 'desc']],
         emptyText: 'No wallet data yet. A client wallet is created the first time it is opened.',
         columns: [
             { data: null, render: function (r) {
@@ -287,6 +287,7 @@ sort($window);
             } },
             { data: null, className: 'num', render: function (r) { return AppDT.esc(r.balance); } },
             { data: null, className: 'num', render: function (r) { return AppDT.esc(r.recharged); } },
+            { data: null, className: 'num', render: function (r) { return AppDT.esc(r.spent); } },
             { data: null, className: 'num', render: function (r) { return '<strong>' + AppDT.esc(r.net_spent) + '</strong>'; } },
             { data: null, className: 'num', render: function (r) { return '<span class="' + (r.margin_pos ? 'is-pos' : 'pfw-muted') + '">' + AppDT.esc(r.margin) + '</span>'; } },
             { data: null, orderable: false, className: 'pfw-share-col', render: function (r) {
