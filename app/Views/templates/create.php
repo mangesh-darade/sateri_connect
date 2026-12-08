@@ -106,6 +106,9 @@ $categories = [
                                 <label class="form-label">Language</label>
                                 <select name="language" id="templateLanguageInput" class="form-select">
                                     <option value="">Select language</option>
+                                    <?php if ($selectedLanguage !== '' && ! isset($languages[$selectedLanguage])): ?>
+                                        <option value="<?= esc($selectedLanguage, 'attr') ?>" selected><?= esc($selectedLanguage) ?></option>
+                                    <?php endif; ?>
                                     <?php foreach ($languages as $code => $label): ?>
                                         <option value="<?= esc($code, 'attr') ?>" <?= $selectedLanguage === $code ? 'selected' : '' ?>><?= esc($label) ?></option>
                                     <?php endforeach; ?>
