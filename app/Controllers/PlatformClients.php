@@ -637,6 +637,64 @@ class PlatformClients extends BaseController
             ->with('success', 'Client owner updated. That super admin can now see and connect this client.');
     }
 
+    public function saveDatabase(string $key): ResponseInterface
+    {
+        $key = strtolower(trim($key));
+        $repo = new MasterTenantRepository();
+        if (! $repo->isPrimaryPlatformAdmin($this->platformAdminId())) {
+            return redirect()->to('/platform/clients')->with('error', 'Only the main platform super admin can change a client database.');
+        }
+        $tenant = $repo->findActiveTenant($key);
+        if ($tenant === null) {
+            return redirect()->to('/platform/clients')->with('error', 'Client not found.');
+        }
+
+        $back     = '/platform/clients/' . rawurlencode($key) . '#access';
+        $hostname = trim((string) $this->request->getPost('db_hostname'));
+        $port     = (int) $this->request->getPost('db_port');
+        $database = trim((string) $this->request->getPost('db_database'));
+        $username = trim((string) $this->request->getPost('db_username'));
+        $password = (string) $this->request->getPost('db_password');
+
+        if (preg_match('/^[A-Za-z0-9_]{1,64}$/', $database) !== 1) {
+            return redirect()->to($back)->with('error', 'Database name may only contain letters, numbers and underscores (max 64).');
+        }
+        $masterDb = strtolower(trim((string) config(\Config\Tenancy::class)->masterDatabase));
+        if (strtolower($database) === $masterDb || in_array(strtolower($database), ['mysql', 'information_schema', 'performance_schema', 'sys'], true)) {
+            return redirect()->to($back)->with('error', 'That database name is reserved.');
+        }
+        if (preg_match('/^[A-Za-z0-9._\-]{1,255}$/', $hostname) !== 1 || $port < 1 || $port > 65535 || $username === '') {
+            return redirect()->to($back)->with('error', 'Enter a valid host, port and username.');
+        }
+
+        if ($repo->databaseInUse($hostname, $port, $database, $key)) {
+            return redirect()->to($back)->with('error', 'That database is already used by another client.');
+        }
+
+        // Blank password = keep the saved one, so test with that.
+        $testPassword = $password !== '' ? $password : $repo->decryptTenantPassword((string) ($tenant['db_password'] ?? ''));
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $link = @mysqli_connect($hostname, $username, $testPassword, $database, $port);
+        if (! $link) {
+            return redirect()->to($back)->with('error', 'Could not connect with these details. Nothing was saved.');
+        }
+        mysqli_close($link);
+
+        if (! $repo->updateTenantDatabase($key, $hostname, $port, $database, $username, $password)) {
+            return redirect()->to($back)->with('error', 'Could not save the database details.');
+        }
+
+        log_activity('update', 'platform', 'Platform admin changed client database: ' . $key, [
+            'tenant_key'  => $key,
+            'db_hostname' => $hostname,
+            'db_port'     => $port,
+            'db_database' => $database,
+            'db_username' => $username,
+        ]);
+
+        return redirect()->to($back)->with('success', 'Client database saved.');
+    }
+
     public function saveLimits(string $key): ResponseInterface
     {
         $key = strtolower(trim($key));

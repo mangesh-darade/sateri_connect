@@ -469,6 +469,35 @@ $stat = static fn (string $label, string $value, string $sub = '', string $cls =
     </div>
 
     <?php if (! empty($canAssignOwner)): ?>
+    <section class="platform-card" id="database">
+        <div class="pfd-card-head"><h3>Client database</h3></div>
+        <p class="pfd-muted">The database this client's data is read from. The connection is tested before saving. Leave the password empty to keep the saved one.</p>
+        <form method="post" action="<?= site_url($clientUrl . '/database') ?>" class="platform-form-grid" autocomplete="off">
+            <?= csrf_field() ?>
+            <div>
+                <label class="platform-label" for="dbHostname">Host</label>
+                <input class="platform-input" id="dbHostname" name="db_hostname" value="<?= esc((string) ($tenant['db_hostname'] ?? 'localhost'), 'attr') ?>" required>
+            </div>
+            <div>
+                <label class="platform-label" for="dbPort">Port</label>
+                <input class="platform-input" type="number" id="dbPort" name="db_port" value="<?= (int) ($tenant['db_port'] ?? 3306) ?>" required>
+            </div>
+            <div>
+                <label class="platform-label" for="dbDatabase">Database name</label>
+                <input class="platform-input" id="dbDatabase" name="db_database" value="<?= esc((string) ($tenant['db_database'] ?? ''), 'attr') ?>" required>
+            </div>
+            <div>
+                <label class="platform-label" for="dbUsername">Username</label>
+                <input class="platform-input" id="dbUsername" name="db_username" value="<?= esc((string) ($tenant['db_username'] ?? ''), 'attr') ?>" required>
+            </div>
+            <div>
+                <label class="platform-label" for="dbPassword">Password</label>
+                <input class="platform-input" type="password" id="dbPassword" name="db_password" autocomplete="new-password" placeholder="Keep current">
+            </div>
+            <div class="full"><button type="submit" class="btn-pf btn-pf-primary">Save database</button></div>
+        </form>
+    </section>
+
     <section class="platform-card">
         <div class="pfd-card-head"><h3>Super admin owner</h3></div>
         <p class="pfd-muted">This client shows on that super admin's dashboard and Embedded Signup.</p>

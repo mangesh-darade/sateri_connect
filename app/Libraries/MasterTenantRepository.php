@@ -39,6 +39,36 @@ class MasterTenantRepository
     }
 
     /**
+     * Changes where a client's database lives. A blank $password keeps the stored one.
+     */
+    public function updateTenantDatabase(string $key, string $hostname, int $port, string $database, string $username, string $password): bool
+    {
+        $key = strtolower(trim($key));
+        if ($key === '' || $database === '' || $username === '') {
+            return false;
+        }
+
+        $data = [
+            'db_hostname' => $hostname,
+            'db_port'     => $port,
+            'db_database' => $database,
+            'db_username' => $username,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ];
+        if ($password !== '') {
+            $data['db_password'] = $this->encryptSecret($password);
+        }
+
+        try {
+            return (bool) $this->db()->table('tenants')->where('key', $key)->update($data);
+        } catch (Throwable $e) {
+            log_message('error', 'MasterTenantRepository::updateTenantDatabase failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
      * @return array<string, mixed>|null
      */
     public function findPlatformAdminByEmail(string $email): ?array
@@ -1033,13 +1063,14 @@ class MasterTenantRepository
     }
 
     /** True when a tenant row already points at this database on this server. */
-    public function databaseInUse(string $hostname, int $port, string $database): bool
+    public function databaseInUse(string $hostname, int $port, string $database, string $exceptKey = ''): bool
     {
         try {
             $hostname = strtolower(trim($hostname));
             $rows     = $this->db()->table('tenants')
                 ->select('db_hostname, db_port')
                 ->where('db_database', $database)
+                ->where('key !=', $exceptKey)
                 ->get()
                 ->getResultArray();
             foreach ($rows as $row) {
