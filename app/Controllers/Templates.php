@@ -228,6 +228,102 @@ class Templates extends BaseController
         }
     }
 
+    /**
+     * Re-submits approved templates that belong to an old WABA to the current WABA.
+     * Meta reviews them again, so they stay PENDING until approved.
+     */
+    public function migrateOld(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('templates.create')) {
+            return $denied;
+        }
+
+        $wabaId = trim((string) (service('settingsService')->getMetaConfig()['waba_id'] ?? ''));
+        if ($wabaId === '') {
+            return $this->jsonResponse(false, null, 'Connect the new WhatsApp account first.', [], 422);
+        }
+
+        set_time_limit(300);
+
+        try {
+            // Adopt templates that already exist on the new account, so only real leftovers are re-submitted.
+            (new \App\Libraries\TemplateSyncService())->sync();
+        } catch (Throwable $e) {
+            log_message('error', 'Template migrate: sync failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->jsonResponse(false, null, 'Could not read templates from the new account. Try again.', [], 502);
+        }
+
+        $model = model(TemplateModel::class);
+        $rows  = $model->groupStart()
+            ->where('waba_id IS NULL')
+            ->orWhere('waba_id !=', $wabaId)
+            ->groupEnd()
+            ->where('status', 'APPROVED')
+            ->findAll();
+
+        // Small batches keep one request under the web server timeout; click again for the rest.
+        $left = max(0, count($rows) - 15);
+        $rows = array_slice($rows, 0, 15);
+
+        $api       = service('whatsApp');
+        $submitted = 0;
+        $failed    = [];
+
+        foreach ($rows as $row) {
+            $payload = $row['raw_payload'] ?? [];
+            if (is_string($payload)) {
+                $payload = json_decode($payload, true);
+            }
+            $components = is_array($payload) ? ($payload['components'] ?? []) : [];
+            if (! is_array($components) || $components === []) {
+                $failed[] = $row['name'] . ': no saved content';
+                continue;
+            }
+
+            try {
+                $response     = $api->createTemplate([
+                    'name'                  => $row['name'],
+                    'language'              => $row['language'],
+                    'category'              => $row['category'],
+                    'components'            => $components,
+                    'allow_category_change' => true,
+                ]);
+                $responseData = is_array($response['data'] ?? null) ? $response['data'] : $response;
+                $metaId       = (string) ($responseData['id'] ?? '');
+                $status       = strtoupper((string) ($responseData['status'] ?? 'PENDING'));
+
+                $model->update((int) $row['id'], [
+                    'waba_id'         => $wabaId,
+                    'meta_id'         => $metaId !== '' ? $metaId : null,
+                    'status'          => $status !== '' ? $status : 'PENDING',
+                    'rejected_reason' => null,
+                    'synced_at'       => date('Y-m-d H:i:s'),
+                ]);
+                $submitted++;
+            } catch (Throwable $e) {
+                log_message('error', 'Template migrate failed for {name}: {msg}', ['name' => $row['name'], 'msg' => $e->getMessage()]);
+                $failed[] = $row['name'] . ': ' . \App\Libraries\MetaApiErrorMapper::humanize($e->getMessage(), (int) $e->getCode());
+            }
+        }
+
+        (new ActivityLogger())->log('create', 'templates', "Moved {$submitted} old template(s) to the new account", [
+            'waba_id' => $wabaId,
+            'failed'  => count($failed),
+        ]);
+
+        $message = "Submitted {$submitted} template(s) to Meta for approval.";
+        if ($failed !== []) {
+            $message .= ' Failed: ' . count($failed) . ' (' . implode('; ', array_slice($failed, 0, 5)) . ').';
+        }
+
+        if ($left > 0) {
+            $message .= " {$left} more left: click the button again.";
+        }
+
+        return $this->jsonResponse(true, ['submitted' => $submitted, 'failed' => count($failed), 'left' => $left], $message);
+    }
+
     public function show(int $id): string|ResponseInterface
     {
         if ($denied = $this->requirePermission('templates.view')) {

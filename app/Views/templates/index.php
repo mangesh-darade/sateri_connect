@@ -6,6 +6,9 @@
         <i class="fas fa-plus me-1"></i> Create template
     </a>
 <?php endif; ?>
+<?php if (function_exists('can') && can('templates.create')): ?>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnMigrateTemplates"><i class="fas fa-right-left me-1"></i> Move old templates</button>
+<?php endif; ?>
 <?php if (function_exists('can') && can('templates.sync')): ?>
     <form action="<?= site_url('templates/sync') ?>" method="post" class="d-inline">
         <?= csrf_field() ?>
@@ -411,6 +414,43 @@ sort($templateLanguages);
 <?= $this->section('scripts') ?>
 <script>
 $(function () {
+    $('#btnMigrateTemplates').on('click', function () {
+        var $btn = $(this);
+        APP.confirm({
+            title: 'Move old templates',
+            text: 'Approved templates from the old account will be submitted again to the current account. Meta must approve them before you can send.',
+            confirmText: 'Submit to Meta'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+            var csrf = $('meta[name="csrf-token"]').attr('content') || '';
+            $.ajax({
+                url: APP.baseUrl + '/templates/migrate-old',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                dataType: 'json',
+                timeout: 300000,
+                beforeSend: function () {
+                    $btn.prop('disabled', true);
+                },
+                complete: function () {
+                    $btn.prop('disabled', false);
+                },
+                success: function (res) {
+                    APP.toast(res.message || 'Done', res.success ? 'success' : 'error');
+                    if (res.success) {
+                        setTimeout(function () { location.reload(); }, 2500);
+                    }
+                },
+                error: function (xhr) {
+                    var res = xhr.responseJSON || {};
+                    APP.toast(res.message || 'Could not move templates', 'error');
+                }
+            });
+        });
+    });
+
     var templateTable = null;
     var $cardItems = $('.template-card-item');
     var $cardView = $('#templateCardView');
