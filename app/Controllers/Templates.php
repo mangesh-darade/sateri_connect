@@ -252,7 +252,8 @@ class Templates extends BaseController
 
         set_time_limit(300);
 
-        $model = model(TemplateModel::class);
+        $model     = model(TemplateModel::class);
+        $startedAt = date('Y-m-d H:i:s');
 
         try {
             // Adopt templates that already exist on the new account, so only real leftovers are re-submitted.
@@ -271,8 +272,19 @@ class Templates extends BaseController
                 ->where('status', 'APPROVED')
                 ->findAll();
         } else {
-            // Cheerio: the sync marks templates the new account did not return as DISABLED.
-            $rows = $model->where('status', 'DISABLED')->findAll();
+            // External: the sync stamps every template the account returned. Templates it did not touch
+            // (still approved, or disabled by an earlier sync) are not on this account. A failed move
+            // keeps its error in rejected_reason, so it is not tried again on every click.
+            $rows = $model->whereIn('status', ['APPROVED', 'DISABLED'])
+                ->groupStart()
+                ->where('rejected_reason IS NULL')
+                ->orWhereIn('rejected_reason', ['', 'NONE'])
+                ->groupEnd()
+                ->groupStart()
+                ->where('synced_at IS NULL')
+                ->orWhere('synced_at <', $startedAt)
+                ->groupEnd()
+                ->findAll();
         }
 
         // Small batches keep one request under the web server timeout; click again for the rest.
@@ -316,7 +328,10 @@ class Templates extends BaseController
                 $submitted++;
             } catch (Throwable $e) {
                 log_message('error', 'Template migrate failed for {name}: {msg}', ['name' => $row['name'], 'msg' => $e->getMessage()]);
-                $failed[] = $row['name'] . ': ' . \App\Libraries\MetaApiErrorMapper::humanize($e->getMessage(), (int) $e->getCode());
+                $reason   = \App\Libraries\MetaApiErrorMapper::humanize($e->getMessage(), (int) $e->getCode());
+                $failed[] = $row['name'] . ': ' . $reason;
+                // Out of the queue, so the next click moves on to the other templates.
+                $model->update((int) $row['id'], ['status' => 'DISABLED', 'rejected_reason' => mb_substr($reason, 0, 250)]);
             }
         }
 

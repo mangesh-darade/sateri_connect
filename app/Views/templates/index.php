@@ -433,18 +433,22 @@ sort($templateLanguages);
 <?= $this->section('scripts') ?>
 <script>
 $(function () {
+    // The grid is paged: use the DataTable so ticked rows on other pages count too.
+    function tplBoxes(options) {
+        return templateTable ? templateTable.$('.tpl-select', options) : $('.tpl-select');
+    }
     function updateBulkCount() {
-        var n = $('.tpl-select:checked').length;
+        var n = tplBoxes().filter(':checked').length;
         $('#bulkSelectedCount').text(n);
         $('#btnBulkDeleteTemplates').prop('disabled', n === 0);
     }
     $(document).on('change', '.tpl-select', updateBulkCount);
     $('#tplSelectAll').on('change', function () {
-        $('.tpl-select:visible').prop('checked', this.checked);
+        tplBoxes({ search: 'applied' }).prop('checked', this.checked);
         updateBulkCount();
     });
     $('#btnBulkDeleteTemplates').on('click', function () {
-        var ids = $('.tpl-select:checked').map(function () { return this.value; }).get();
+        var ids = tplBoxes().filter(':checked').map(function () { return this.value; }).get();
         var restoring = $(this).data('action') === 'bulk-restore';
         if (!ids.length) {
             return;
