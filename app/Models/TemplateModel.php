@@ -63,6 +63,60 @@ class TemplateModel extends Model
     protected $afterFind    = ['decodeJsonFields'];
 
     /**
+     * Where a template is still used: campaigns, workflows, keyword replies and sequences.
+     * Empty list = safe to delete.
+     *
+     * @param array<string, mixed> $template
+     *
+     * @return list<string>
+     */
+    public function usageOf(array $template): array
+    {
+        $id   = (int) ($template['id'] ?? 0);
+        $name = (string) ($template['name'] ?? '');
+        $used = [];
+
+        try {
+            if ($this->db->tableExists('campaigns')) {
+                foreach ($this->db->table('campaigns')->select('name')->where('template_id', $id)->limit(3)->get()->getResultArray() as $row) {
+                    $used[] = 'Campaign "' . $row['name'] . '"';
+                }
+            }
+
+            if ($this->db->tableExists('automations')) {
+                $flow = $this->db->table('automations')->select('name')->groupStart()
+                    ->like('flow_graph', '"template_name":' . json_encode($name))
+                    ->orLike('flow_graph', '"templateName":' . json_encode($name))
+                    ->orLike('flow_graph', '"template_name": ' . json_encode($name))
+                    ->groupEnd()->limit(3)->get()->getResultArray();
+                foreach ($flow as $row) {
+                    $used[] = 'Workflow "' . $row['name'] . '"';
+                }
+            }
+
+            if ($this->db->tableExists('keywords')) {
+                $keywords = $this->db->table('keywords')->select('keyword')
+                    ->like('response_type', 'template')
+                    ->like('response_payload', json_encode($name))
+                    ->limit(3)->get()->getResultArray();
+                foreach ($keywords as $row) {
+                    $used[] = 'Keyword reply "' . $row['keyword'] . '"';
+                }
+            }
+
+            if ($this->db->tableExists('sequence_steps') && $this->db->table('sequence_steps')->where('template_name', $name)->countAllResults() > 0) {
+                $used[] = 'Sequence step';
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Template usage check failed: {msg}', ['msg' => $e->getMessage()]);
+            // Cannot prove it is unused, so do not allow the delete.
+            $used[] = 'Usage could not be checked';
+        }
+
+        return $used;
+    }
+
+    /**
      * A normal delete is always a soft delete here, so the name is freed too.
      *
      * @param int|string|list<int|string>|null $id

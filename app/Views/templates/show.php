@@ -13,6 +13,11 @@
         <i class="fas fa-paper-plane me-1"></i> Send Test
     </button>
 <?php endif; ?>
+<?php if (function_exists('can') && can('templates.create') && ($t['template_type'] ?? '') !== 'carousel'): ?>
+    <a href="<?= site_url('templates/create?from=' . (int) ($t['id'] ?? 0)) ?>" class="btn btn-outline-secondary btn-sm">
+        <i class="fas fa-pen me-1"></i> Edit as new
+    </a>
+<?php endif; ?>
 <?php if (function_exists('can') && can('templates.delete')): ?>
     <form action="<?= site_url('templates/' . (int) ($t['id'] ?? 0) . '/delete') ?>" method="post">
         <?= csrf_field() ?>

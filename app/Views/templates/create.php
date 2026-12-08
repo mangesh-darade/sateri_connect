@@ -1572,6 +1572,12 @@ $(function () {
     renderTemplateButtons();
     updateVarRatioWarning();
     updatePreview();
+<?php if (! empty($prefillButtons)): ?>
+    // Buttons copied from the template being edited.
+    templateButtons = <?= json_encode($prefillButtons, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    renderTemplateButtons();
+    updatePreview();
+<?php endif; ?>
 });
 </script>
 <?= $this->endSection() ?>

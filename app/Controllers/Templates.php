@@ -343,7 +343,11 @@ class Templates extends BaseController
         $target  = $isMeta ? 'Meta' : 'the connected External account';
         $message = "Submitted {$submitted} template(s) to {$target} for approval.";
         if ($rows === [] && $left === 0) {
-            $message = 'Nothing to move. All your templates already exist on ' . ($isMeta ? 'this WhatsApp account.' : 'the connected External account.');
+            $message = 'Nothing new to move.';
+            $stuck   = $model->where('status', 'DISABLED')->countAllResults();
+            if ($stuck > 0) {
+                $message .= " {$stuck} disabled template(s) were rejected or failed to move earlier: open one to see the reason.";
+            }
         }
         if ($failed !== []) {
             $message .= ' Failed: ' . count($failed) . ' (' . implode('; ', array_slice($failed, 0, 5)) . ').';
@@ -379,9 +383,70 @@ class Templates extends BaseController
             return $denied;
         }
 
-        return $this->render('templates/create', [
-            'pageTitle' => 'Create Template',
+        $prefillButtons = [];
+        $from           = (int) $this->request->getGet('from');
+        if ($from > 0) {
+            $source = model(TemplateModel::class)->find($from);
+            if ($source === null) {
+                return redirect()->to('/templates')->with('error', 'Template not found.');
+            }
+            if (($source['template_type'] ?? '') === 'carousel') {
+                return redirect()->to('/templates/' . $from)->with('error', 'Carousel templates cannot be edited here. Create a new one.');
+            }
+
+            $headerType = strtolower((string) ($source['header_type'] ?? ''));
+            session()->setFlashdata('_ci_old_input', ['post' => [
+                'name'          => (string) $source['name'],
+                'category'      => strtoupper((string) ($source['category'] ?? 'MARKETING')),
+                'template_type' => 'default',
+                'language'      => (string) ($source['language'] ?? 'en'),
+                'header_type'   => in_array($headerType, ['text', 'image', 'video', 'document'], true) ? $headerType : 'none',
+                'header'        => $headerType === 'text' ? (string) ($source['header_content'] ?? '') : '',
+                'body'          => (string) ($source['body'] ?? ''),
+                'footer'        => (string) ($source['footer'] ?? ''),
+            ]]);
+
+            $payload = $source['raw_payload'] ?? [];
+            if (is_string($payload)) {
+                $payload = json_decode($payload, true);
+            }
+            foreach ((is_array($payload) ? ($payload['components'] ?? []) : []) as $component) {
+                if (strtoupper((string) ($component['type'] ?? '')) !== 'BUTTONS') {
+                    continue;
+                }
+                foreach ((array) ($component['buttons'] ?? []) as $button) {
+                    $type = strtoupper((string) ($button['type'] ?? ''));
+                    if ($type === 'URL') {
+                        $kind = 'url';
+                    } elseif ($type === 'PHONE_NUMBER') {
+                        $kind = 'phone_number';
+                    } elseif ($type === 'QUICK_REPLY') {
+                        $kind = 'quick_reply';
+                    } else {
+                        continue;
+                    }
+                    $prefillButtons[] = [
+                        'type'         => $kind,
+                        'text'         => (string) ($button['text'] ?? ''),
+                        'url'          => (string) ($button['url'] ?? ''),
+                        'url_example'  => '',
+                        'phone_number' => (string) ($button['phone_number'] ?? ''),
+                    ];
+                }
+            }
+        }
+
+        $html = $this->render('templates/create', [
+            'pageTitle'      => 'Create Template',
+            'prefillButtons' => $prefillButtons,
+            'editingFrom'    => $from,
         ]);
+        // The copied values were only for this page: do not let them fill the next form that reads old().
+        if ($from > 0) {
+            session()->remove('_ci_old_input');
+        }
+
+        return $html;
     }
 
     public function store(): ResponseInterface
@@ -416,6 +481,16 @@ class Templates extends BaseController
             $storedPayload['category'] = $input['category'];
             $storedPayload['components'] = $components;
             $wabaId = trim((string) (service('settingsService')->getMetaConfig()['waba_id'] ?? ''));
+
+            // Editing a rejected/disabled template: the old row with this name is replaced by the new one.
+            $templateModel = model(TemplateModel::class);
+            $replaced      = $templateModel->where('name', $input['name'])
+                ->where('language', $input['language'])
+                ->whereIn('status', ['REJECTED', 'DISABLED'])
+                ->findAll();
+            foreach ($replaced as $oldRow) {
+                $templateModel->softDelete((int) $oldRow['id']);
+            }
 
             model(TemplateModel::class)->insert([
                 'waba_id'        => $wabaId !== '' ? $wabaId : null,
@@ -470,6 +545,11 @@ class Templates extends BaseController
             return redirect()->to('/templates')->with('error', 'Template not found.');
         }
 
+        $usage = $model->usageOf($template);
+        if ($usage !== []) {
+            return redirect()->to('/templates/' . $id)->with('error', 'This template is in use and cannot be deleted: ' . implode(', ', $usage) . '.');
+        }
+
         try {
             $api = service('whatsApp');
             $api->deleteTemplate(
@@ -511,9 +591,16 @@ class Templates extends BaseController
         $api     = service('whatsApp');
         $deleted = 0;
 
+        $inUse = [];
         foreach ($ids as $id) {
             $template = $model->find($id);
             if ($template === null) {
+                continue;
+            }
+
+            $usage = $model->usageOf($template);
+            if ($usage !== []) {
+                $inUse[] = $template['name'] . ' (' . $usage[0] . ')';
                 continue;
             }
 
@@ -533,7 +620,12 @@ class Templates extends BaseController
             }
         }
 
-        return $this->jsonResponse(true, ['count' => $deleted], "Deleted {$deleted} template(s).");
+        $message = "Deleted {$deleted} template(s).";
+        if ($inUse !== []) {
+            $message .= ' Not deleted, still in use: ' . implode('; ', array_slice($inUse, 0, 5)) . (count($inUse) > 5 ? '…' : '') . '.';
+        }
+
+        return $this->jsonResponse(true, ['count' => $deleted], $message);
     }
 
     /** Deleted templates view: bring the ticked templates back. */
