@@ -97,6 +97,12 @@ final class TemplateSyncService
         $seen     = [];
         $helloWorld = null;
 
+        // Templates deleted here stay deleted: do not bring them back as new rows.
+        $deletedKeys = [];
+        foreach ($this->model->onlyDeleted()->select('name, language')->findAll() as $deletedRow) {
+            $deletedKeys[strtolower(trim((string) $deletedRow['name'])) . '|' . strtolower(trim((string) $deletedRow['language']))] = true;
+        }
+
         foreach ($data as $tpl) {
             if (! is_array($tpl) || empty($tpl['name'])) {
                 continue;
@@ -136,6 +142,9 @@ final class TemplateSyncService
             $row = $this->filterWritableFields($row);
 
             $existing = $this->findExisting($wabaId, $metaId, $name, $language);
+            if ($existing === null && isset($deletedKeys[strtolower(trim($name)) . '|' . strtolower(trim($language))])) {
+                continue;
+            }
             if ($existing !== null) {
                 $this->model->update((int) $existing['id'], $row);
                 $updated++;

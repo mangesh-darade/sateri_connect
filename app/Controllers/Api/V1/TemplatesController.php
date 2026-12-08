@@ -57,6 +57,7 @@ class TemplatesController extends BaseV1Controller
 
         $model   = model(TemplateModel::class);
         $builder = $model->builder();
+        $builder->where('deleted_at', null);
 
         if (strtolower($status) !== 'all') {
             $builder->where('status', strtoupper($status));

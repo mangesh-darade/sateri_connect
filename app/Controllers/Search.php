@@ -37,13 +37,11 @@ class Search extends BaseController
         }
 
         if (can('templates.view')) {
-            $out['templates'] = db_connect()->table('templates')
+            $out['templates'] = model(\App\Models\TemplateModel::class)
                 ->select('id, name, language, status')
                 ->like('name', $q)
                 ->orderBy('name', 'ASC')
-                ->limit(self::PER_GROUP)
-                ->get()
-                ->getResultArray();
+                ->findAll(self::PER_GROUP);
         }
 
         // Message text has no index: require 3+ chars and cap rows so the scan stays cheap.

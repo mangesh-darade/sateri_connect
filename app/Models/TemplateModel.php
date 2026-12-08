@@ -15,7 +15,8 @@ class TemplateModel extends Model
     protected $primaryKey       = 'id';
     protected $useAutoIncrement = true;
     protected $returnType       = 'array';
-    protected $useSoftDeletes   = false;
+    protected $useSoftDeletes   = true;
+    protected $deletedField     = 'deleted_at';
     protected $protectFields    = true;
     protected $allowedFields    = [
         'waba_id',
@@ -34,6 +35,8 @@ class TemplateModel extends Model
         'variables',
         'raw_payload',
         'synced_at',
+        'deleted_at',
+        'deleted_key',
     ];
 
     protected bool $allowEmptyInserts = false;
@@ -58,6 +61,54 @@ class TemplateModel extends Model
     protected $beforeInsert = ['encodeJsonFields'];
     protected $beforeUpdate = ['encodeJsonFields'];
     protected $afterFind    = ['decodeJsonFields'];
+
+    /**
+     * A normal delete is always a soft delete here, so the name is freed too.
+     *
+     * @param int|string|list<int|string>|null $id
+     */
+    public function delete($id = null, bool $purge = false)
+    {
+        if ($purge || ! is_scalar($id)) {
+            return parent::delete($id, $purge);
+        }
+
+        return $this->softDelete((int) $id);
+    }
+
+    /**
+     * Soft delete that also frees the name: deleted_key = id makes the unique keys ignore this row.
+     */
+    public function softDelete(int $id): bool
+    {
+        return (bool) $this->update($id, [
+            'deleted_at'  => date('Y-m-d H:i:s'),
+            'deleted_key' => $id,
+        ]);
+    }
+
+    /**
+     * Brings a deleted template back. False when a live template already uses the same name
+     * (the unique key refuses it).
+     */
+    public function restoreTemplate(int $id): bool
+    {
+        try {
+            $this->builder()->where('id', $id)->update([
+                'deleted_at'  => null,
+                'deleted_key' => 0,
+            ]);
+
+            return $this->db->affectedRows() > 0;
+        } catch (\Throwable $e) {
+            if (stripos($e->getMessage(), 'Duplicate entry') !== false) {
+                return false;
+            }
+            log_message('error', 'Template restore failed: {msg}', ['msg' => $e->getMessage()]);
+
+            throw $e;
+        }
+    }
 
     /**
      * @param array<string, mixed> $data
@@ -192,6 +243,7 @@ class TemplateModel extends Model
         ];
 
         $builder = $this->builder();
+        $builder->where('deleted_at', null);
         if ($wabaId !== null && $wabaId !== '' && $this->db->fieldExists('waba_id', $this->table)) {
             // Strict: only this WABA (do not mix in legacy rows from a previous account).
             $builder->where('waba_id', $wabaId);
@@ -237,6 +289,7 @@ class TemplateModel extends Model
         }
 
         $builder = $this->builder();
+        $builder->where('deleted_at', null);
         if ($wabaId !== null && $wabaId !== '' && $this->db->fieldExists('waba_id', $this->table)) {
             $builder->where('waba_id', $wabaId);
         }

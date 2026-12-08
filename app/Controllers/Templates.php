@@ -32,6 +32,11 @@ class Templates extends BaseController
         $model  = model(TemplateModel::class);
         $wabaId = trim((string) (service('settingsService')->getMetaConfig()['waba_id'] ?? ''));
 
+        $showDeleted = $this->request->getGet('deleted') === '1' && function_exists('can') && can('templates.delete');
+        if ($showDeleted) {
+            $model->onlyDeleted();
+        }
+
         if ($status !== '') {
             $model->where('status', $status);
         }
@@ -47,6 +52,7 @@ class Templates extends BaseController
             'pageTitle'     => 'Templates',
             'templates'     => $templates,
             'filterStatus'  => $status,
+            'showDeleted'   => $showDeleted,
             'statusCounts'  => $counts,
             'wabaId'        => $wabaId,
             'phoneNumberId' => (string) (service('settingsService')->getMetaConfig()['phone_number_id'] ?? ''),
@@ -238,12 +244,15 @@ class Templates extends BaseController
             return $denied;
         }
 
+        $isMeta = service('settingsService')->getWhatsAppProvider() === \App\Libraries\SettingsService::PROVIDER_META;
         $wabaId = trim((string) (service('settingsService')->getMetaConfig()['waba_id'] ?? ''));
-        if ($wabaId === '') {
+        if ($isMeta && $wabaId === '') {
             return $this->jsonResponse(false, null, 'Connect the new WhatsApp account first.', [], 422);
         }
 
         set_time_limit(300);
+
+        $model = model(TemplateModel::class);
 
         try {
             // Adopt templates that already exist on the new account, so only real leftovers are re-submitted.
@@ -254,13 +263,17 @@ class Templates extends BaseController
             return $this->jsonResponse(false, null, 'Could not read templates from the new account. Try again.', [], 502);
         }
 
-        $model = model(TemplateModel::class);
-        $rows  = $model->groupStart()
-            ->where('waba_id IS NULL')
-            ->orWhere('waba_id !=', $wabaId)
-            ->groupEnd()
-            ->where('status', 'APPROVED')
-            ->findAll();
+        if ($isMeta) {
+            $rows = $model->groupStart()
+                ->where('waba_id IS NULL')
+                ->orWhere('waba_id !=', $wabaId)
+                ->groupEnd()
+                ->where('status', 'APPROVED')
+                ->findAll();
+        } else {
+            // Cheerio: the sync marks templates the new account did not return as DISABLED.
+            $rows = $model->where('status', 'DISABLED')->findAll();
+        }
 
         // Small batches keep one request under the web server timeout; click again for the rest.
         $left = max(0, count($rows) - 15);
@@ -294,7 +307,7 @@ class Templates extends BaseController
                 $status       = strtoupper((string) ($responseData['status'] ?? 'PENDING'));
 
                 $model->update((int) $row['id'], [
-                    'waba_id'         => $wabaId,
+                    'waba_id'         => $wabaId !== '' ? $wabaId : null,
                     'meta_id'         => $metaId !== '' ? $metaId : null,
                     'status'          => $status !== '' ? $status : 'PENDING',
                     'rejected_reason' => null,
@@ -312,7 +325,11 @@ class Templates extends BaseController
             'failed'  => count($failed),
         ]);
 
-        $message = "Submitted {$submitted} template(s) to Meta for approval.";
+        $target  = $isMeta ? 'Meta' : 'the connected External account';
+        $message = "Submitted {$submitted} template(s) to {$target} for approval.";
+        if ($rows === [] && $left === 0) {
+            $message = 'Nothing to move. All your templates already exist on ' . ($isMeta ? 'this WhatsApp account.' : 'the connected External account.');
+        }
         if ($failed !== []) {
             $message .= ' Failed: ' . count($failed) . ' (' . implode('; ', array_slice($failed, 0, 5)) . ').';
         }
@@ -449,10 +466,108 @@ class Templates extends BaseController
             log_message('warning', 'External template delete: {msg}', ['msg' => $e->getMessage()]);
         }
 
-        $model->delete($id);
+        $model->softDelete($id);
         (new ActivityLogger())->log('delete', 'templates', 'Deleted template ' . ($template['name'] ?? $id));
 
         return redirect()->to('/templates')->with('success', 'Template deleted.');
+    }
+
+    /** Grid view: delete the ticked templates (soft delete, the names can be used again). */
+    public function bulkDelete(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('templates.delete')) {
+            return $denied;
+        }
+
+        $ids = $this->request->getPost('ids');
+        if (! is_array($ids)) {
+            $ids = [];
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids === []) {
+            return $this->jsonResponse(false, null, 'Select at least one template.', [], 422);
+        }
+        if (count($ids) > 50) {
+            return $this->jsonResponse(false, null, 'Select at most 50 templates at a time.', [], 422);
+        }
+
+        set_time_limit(120);
+        $model   = model(TemplateModel::class);
+        $api     = service('whatsApp');
+        $deleted = 0;
+
+        foreach ($ids as $id) {
+            $template = $model->find($id);
+            if ($template === null) {
+                continue;
+            }
+
+            try {
+                $api->deleteTemplate(
+                    (string) $template['name'],
+                    ! empty($template['meta_id']) ? (string) $template['meta_id'] : null
+                );
+            } catch (Throwable $e) {
+                // Same as a single delete: still remove it here if the provider already dropped it.
+                log_message('warning', 'Template bulk delete: {msg}', ['msg' => $e->getMessage()]);
+            }
+
+            if ($model->softDelete($id)) {
+                $deleted++;
+                (new ActivityLogger())->log('delete', 'templates', 'Deleted template ' . ($template['name'] ?? $id));
+            }
+        }
+
+        return $this->jsonResponse(true, ['count' => $deleted], "Deleted {$deleted} template(s).");
+    }
+
+    /** Deleted templates view: bring the ticked templates back. */
+    public function bulkRestore(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('templates.delete')) {
+            return $denied;
+        }
+
+        $ids = $this->request->getPost('ids');
+        if (! is_array($ids)) {
+            $ids = [];
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if ($ids === []) {
+            return $this->jsonResponse(false, null, 'Select at least one template.', [], 422);
+        }
+        if (count($ids) > 50) {
+            return $this->jsonResponse(false, null, 'Select at most 50 templates at a time.', [], 422);
+        }
+
+        $model    = model(TemplateModel::class);
+        $restored = 0;
+        $skipped  = [];
+
+        foreach ($ids as $id) {
+            $template = $model->onlyDeleted()->find($id);
+            if ($template === null) {
+                continue;
+            }
+
+            try {
+                if ($model->restoreTemplate($id)) {
+                    $restored++;
+                    (new ActivityLogger())->log('update', 'templates', 'Restored template ' . ($template['name'] ?? $id));
+                } else {
+                    $skipped[] = (string) $template['name'];
+                }
+            } catch (Throwable $e) {
+                return $this->jsonResponse(false, ['count' => $restored], 'Could not restore templates. Please try again.', [], 500);
+            }
+        }
+
+        $message = "Restored {$restored} template(s).";
+        if ($skipped !== []) {
+            $message .= ' Not restored (a template with the same name already exists): ' . implode(', ', array_slice($skipped, 0, 5)) . '.';
+        }
+
+        return $this->jsonResponse(true, ['count' => $restored], $message);
     }
 
     public function preview(int $id): ResponseInterface

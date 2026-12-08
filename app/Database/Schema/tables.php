@@ -1231,12 +1231,14 @@ return array (
       'synced_at' => 'datetime DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
+      'deleted_at' => 'datetime DEFAULT NULL',
+      'deleted_key' => 'int unsigned NOT NULL DEFAULT \'0\'',
     ),
     'indexes' => 
     array (
       'PRIMARY' => 'PRIMARY KEY (`id`)',
-      'templates_waba_meta_unique' => 'UNIQUE KEY `templates_waba_meta_unique` (`waba_id`,`meta_id`)',
-      'templates_waba_name_lang_unique' => 'UNIQUE KEY `templates_waba_name_lang_unique` (`waba_id`,`name`,`language`)',
+      'templates_waba_meta_unique' => 'UNIQUE KEY `templates_waba_meta_unique` (`waba_id`,`meta_id`,`deleted_key`)',
+      'templates_waba_name_lang_unique' => 'UNIQUE KEY `templates_waba_name_lang_unique` (`waba_id`,`name`,`language`,`deleted_key`)',
       'meta_id' => 'KEY `meta_id` (`meta_id`)',
       'name' => 'KEY `name` (`name`)',
       'status' => 'KEY `status` (`status`)',

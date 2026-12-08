@@ -397,6 +397,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('templates', 'Templates::store', ['filter' => 'csrf']);
     $routes->post('templates/header-media', 'Templates::uploadHeaderMedia', ['filter' => 'csrf']);
     $routes->post('templates/sync', 'Templates::sync', ['filter' => 'csrf']);
+    $routes->post('templates/bulk-delete', 'Templates::bulkDelete', ['filter' => 'csrf']);
+    $routes->post('templates/bulk-restore', 'Templates::bulkRestore', ['filter' => 'csrf']);
     $routes->post('templates/migrate-old', 'Templates::migrateOld', ['filter' => 'csrf']);
     $routes->get('templates/(:num)','Templates::show/$1');
     $routes->get('templates/(:num)/preview', 'Templates::preview/$1');

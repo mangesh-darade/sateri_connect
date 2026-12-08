@@ -6,6 +6,9 @@
         <i class="fas fa-plus me-1"></i> Create template
     </a>
 <?php endif; ?>
+<?php if (function_exists('can') && can('templates.delete')): ?>
+    <a href="<?= site_url(empty($showDeleted) ? 'templates?deleted=1' : 'templates') ?>" class="btn btn-outline-secondary btn-sm"><i class="fas fa-trash-can-arrow-up me-1"></i> <?= empty($showDeleted) ? 'Deleted templates' : 'Back to templates' ?></a>
+<?php endif; ?>
 <?php if (function_exists('can') && can('templates.create')): ?>
     <button type="button" class="btn btn-outline-secondary btn-sm" id="btnMigrateTemplates"><i class="fas fa-right-left me-1"></i> Move old templates</button>
 <?php endif; ?>
@@ -183,7 +186,7 @@ sort($templateLanguages);
             $category = strtolower(trim((string) ($tpl['category'] ?? '')));
             $language = strtolower(trim((string) ($tpl['language'] ?? '')));
             $varsCount = $variableCount($tpl);
-            $isApproved = strtoupper((string) ($tpl['status'] ?? '')) === 'APPROVED';
+            $isApproved = strtoupper((string) ($tpl['status'] ?? '')) === 'APPROVED' && empty($showDeleted);
             $headerType = strtoupper(trim((string) ($tpl['header_type'] ?? '')));
             $headerText = trim((string) ($tpl['header_content'] ?? ''));
             $bodyText   = trim((string) ($tpl['body'] ?? ''));
@@ -243,7 +246,9 @@ sort($templateLanguages);
                             data-header-type="<?= esc($tpl['header_type'] ?? '', 'attr') ?>">
                             <i class="fas fa-eye"></i> View
                         </button>
-                        <a href="<?= site_url('templates/' . (int) $tpl['id']) ?>" class="btn btn-sm btn-outline-secondary"><i class="fas fa-circle-info"></i> Details</a>
+                        <?php if (empty($showDeleted)): ?>
+                            <a href="<?= site_url('templates/' . (int) $tpl['id']) ?>" class="btn btn-sm btn-outline-secondary"><i class="fas fa-circle-info"></i> Details</a>
+                        <?php endif; ?>
                         <?php if ($isApproved && function_exists('can') && (can('chat.send') || can('templates.sync') || can('templates.create'))): ?>
                             <button type="button"
                                 class="btn btn-sm btn-wa btn-send-test-tpl ms-auto"
@@ -263,14 +268,23 @@ sort($templateLanguages);
 
 <div id="templateGridView" class="template-view-panel d-none">
     <div class="card">
-        <div class="card-header">
+        <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="card-title mb-0">All templates</h2>
+            <?php if (function_exists('can') && can('templates.delete')): ?>
+                <div class="d-flex gap-2">
+                    <?php if (! empty($showDeleted)): ?>
+                        <button type="button" class="btn btn-wa btn-sm" id="btnBulkDeleteTemplates" data-action="bulk-restore" disabled><i class="fas fa-rotate-left me-1"></i> Restore selected (<span id="bulkSelectedCount">0</span>)</button>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-outline-danger btn-sm" id="btnBulkDeleteTemplates" data-action="bulk-delete" disabled><i class="fas fa-trash me-1"></i> Delete selected (<span id="bulkSelectedCount">0</span>)</button>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
         </div>
         <div class="card-body py-3">
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle w-100" id="templatesTable">
                     <thead>
-                        <tr><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Variables</th><th>Last Synced</th><th></th></tr>
+                        <tr><?php if (function_exists('can') && can('templates.delete')): ?><th class="no-sort"><input type="checkbox" class="form-check-input" id="tplSelectAll" aria-label="Select all"></th><?php endif; ?><th>Name</th><th>Language</th><th>Category</th><th>Status</th><th>Variables</th><th>Last Synced</th><th></th></tr>
                     </thead>
                     <tbody>
                         <?php foreach ($templates as $tpl): ?>
@@ -279,7 +293,7 @@ sort($templateLanguages);
                             $category = strtolower(trim((string) ($tpl['category'] ?? '')));
                             $language = strtolower(trim((string) ($tpl['language'] ?? '')));
                             $varsCount = $variableCount($tpl);
-                            $isApproved = strtoupper((string) ($tpl['status'] ?? '')) === 'APPROVED';
+                            $isApproved = strtoupper((string) ($tpl['status'] ?? '')) === 'APPROVED' && empty($showDeleted);
                             $searchText = strtolower(trim(implode(' ', [
                                 (string) ($tpl['name'] ?? ''),
                                 (string) ($tpl['body'] ?? ''),
@@ -295,6 +309,9 @@ sort($templateLanguages);
                                 data-category="<?= esc($category, 'attr') ?>"
                                 data-language="<?= esc($language, 'attr') ?>"
                                 data-search="<?= esc($searchText, 'attr') ?>">
+                                <?php if (function_exists('can') && can('templates.delete')): ?>
+                                    <td><input type="checkbox" class="form-check-input tpl-select" value="<?= (int) $tpl['id'] ?>" aria-label="Select <?= esc($tpl['name'], 'attr') ?>"></td>
+                                <?php endif; ?>
                                 <td class="fw-semibold"><a href="<?= site_url('templates/' . (int) $tpl['id']) ?>" class="text-decoration-none"><?= esc($tpl['name']) ?></a></td>
                                 <td><?= esc($tpl['language'] ?? '') ?></td>
                                 <td><?= esc($tpl['category'] ?? '') ?></td>
@@ -302,7 +319,9 @@ sort($templateLanguages);
                                 <td><?= (int) $varsCount ?></td>
                                 <td class="text-muted small text-nowrap"><?= esc(format_app_datetime($tpl['synced_at'] ?? null, 'd-M-Y, g:i A', '')) ?></td>
                                 <td class="text-nowrap">
-                                    <a href="<?= site_url('templates/' . (int) $tpl['id']) ?>" class="btn btn-sm btn-outline-secondary">View</a>
+                                    <?php if (empty($showDeleted)): ?>
+                                        <a href="<?= site_url('templates/' . (int) $tpl['id']) ?>" class="btn btn-sm btn-outline-secondary">View</a>
+                                    <?php endif; ?>
                                     <?php if ($isApproved && function_exists('can') && (can('chat.send') || can('templates.sync') || can('templates.create'))): ?>
                                         <button type="button" class="btn btn-sm btn-wa btn-send-test-tpl"
                                             data-id="<?= (int) $tpl['id'] ?>"
@@ -414,6 +433,81 @@ sort($templateLanguages);
 <?= $this->section('scripts') ?>
 <script>
 $(function () {
+    function updateBulkCount() {
+        var n = $('.tpl-select:checked').length;
+        $('#bulkSelectedCount').text(n);
+        $('#btnBulkDeleteTemplates').prop('disabled', n === 0);
+    }
+    $(document).on('change', '.tpl-select', updateBulkCount);
+    $('#tplSelectAll').on('change', function () {
+        $('.tpl-select:visible').prop('checked', this.checked);
+        updateBulkCount();
+    });
+    $('#btnBulkDeleteTemplates').on('click', function () {
+        var ids = $('.tpl-select:checked').map(function () { return this.value; }).get();
+        var restoring = $(this).data('action') === 'bulk-restore';
+        if (!ids.length) {
+            return;
+        }
+        APP.confirm({
+            title: restoring ? 'Restore templates' : 'Delete templates',
+            text: restoring
+                ? ids.length + ' template(s) will be restored.'
+                : ids.length + ' template(s) will be deleted. You can restore them later from Deleted templates.',
+            confirmText: restoring ? 'Restore' : 'Delete'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+            var $btn = $('#btnBulkDeleteTemplates');
+            var csrf = $('meta[name="csrf-token"]').attr('content') || '';
+            var batchSize = 25;
+            var doneTotal = 0;
+            var position = 0;
+            var action = $btn.data('action');
+
+            function finish(message, ok) {
+                APP.toast(message, ok ? 'success' : 'error');
+                if (doneTotal > 0) {
+                    setTimeout(function () { location.reload(); }, 1200);
+                } else {
+                    updateBulkCount();
+                }
+            }
+
+            function sendNext() {
+                if (position >= ids.length) {
+                    finish(doneTotal + ' template(s) done.', true);
+                    return;
+                }
+                $.ajax({
+                    url: APP.baseUrl + '/templates/' + action,
+                    method: 'POST',
+                    data: { ids: ids.slice(position, position + batchSize) },
+                    headers: { 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                    dataType: 'json',
+                    timeout: 120000,
+                    beforeSend: function () { $btn.prop('disabled', true); },
+                    success: function (res) {
+                        if (!(res && res.success)) {
+                            finish((res && res.message) || 'Could not finish', false);
+                            return;
+                        }
+                        doneTotal += parseInt((res.data && res.data.count) || 0, 10);
+                        position += batchSize;
+                        sendNext();
+                    },
+                    error: function (xhr) {
+                        var res = xhr.responseJSON || {};
+                        finish((res.message || 'Could not finish') + ' (' + doneTotal + ' done before this)', false);
+                    }
+                });
+            }
+
+            sendNext();
+        });
+    });
+
     $('#btnMigrateTemplates').on('click', function () {
         var $btn = $(this);
         APP.confirm({
@@ -464,6 +558,7 @@ $(function () {
         templateTable = $('#templatesTable').DataTable({
             pageLength: 10,
             order: [],
+            columnDefs: [{ targets: 'no-sort', orderable: false }],
             dom: 'rt<"d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mt-3"lip>'
         });
     }
