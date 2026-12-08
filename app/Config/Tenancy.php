@@ -55,7 +55,7 @@ class Tenancy extends BaseConfig
             'hostname' => 'localhost',
             'username' => 'root',
             'password' => '',
-            'database' => 'sateri_master',
+            'database' => 'sateri_connect_main',
             'port'     => 3306,
         ],
         'production' => [
