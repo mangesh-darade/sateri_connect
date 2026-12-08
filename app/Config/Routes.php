@@ -85,6 +85,37 @@ $routes->group('platform', ['filter' => 'platformAuth'], static function ($route
     $routes->post('admins', 'PlatformAdmins::store', ['filter' => 'csrf']);
     $routes->get('settings', 'PlatformClients::settings');
     $routes->post('settings', 'PlatformClients::saveSettings', ['filter' => 'csrf']);
+    $routes->get('bigdaddy', 'PlatformBigDaddy::index');
+    $routes->get('bigdaddy/connect', 'PlatformBigDaddy::connect');
+    $routes->post('bigdaddy/mcp-token', 'PlatformBigDaddy::mcpToken', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/data/(:segment)', 'PlatformBigDaddy::data/$1');
+    $routes->get('bigdaddy/tool/(:segment)', 'PlatformBigDaddy::tool/$1');
+    $routes->get('bigdaddy/report/(:segment)/(:segment)', 'PlatformBigDaddy::report/$1/$2');
+    $routes->post('bigdaddy/website/ga4', 'PlatformBigDaddy::addWebsite', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/ga4/property', 'PlatformBigDaddy::useGa4Property', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/discover/(:segment)', 'PlatformBigDaddy::useFound/$1', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/websites', 'PlatformBigDaddy::websites');
+    $routes->post('bigdaddy/websites/add', 'PlatformBigDaddy::websiteAdd', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/websites/gsc', 'PlatformBigDaddy::websiteGsc', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/websites/gtm', 'PlatformBigDaddy::websiteGtm', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/websites/remove', 'PlatformBigDaddy::websiteRemove', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/websites/import', 'PlatformBigDaddy::websiteImport', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/websites/check/(:segment)', 'PlatformBigDaddy::websiteCheck/$1');
+    $routes->get('bigdaddy/oauth/authorize', 'BigDaddyOAuth::authorize');
+    $routes->post('bigdaddy/oauth/authorize', 'BigDaddyOAuth::decide', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/client-report', 'PlatformBigDaddy::clientReport');
+    $routes->post('bigdaddy/client-report/share', 'PlatformBigDaddy::clientShare', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/client-report/alert-email', 'PlatformBigDaddy::alertEmailSave', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/client-report/limits', 'PlatformBigDaddy::clientLimitsSave', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/clients', 'PlatformBigDaddy::clients');
+    $routes->post('bigdaddy/clients/auto', 'PlatformBigDaddy::clientAutoSetup', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/clients/numbers/(:segment)', 'PlatformBigDaddy::clientNumbers/$1');
+    $routes->post('bigdaddy/clients/add', 'PlatformBigDaddy::clientAdd', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/clients/remove', 'PlatformBigDaddy::clientRemove', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/clients/switch', 'PlatformBigDaddy::clientSwitch', ['filter' => 'csrf']);
+    $routes->get('bigdaddy/(:segment)', 'PlatformBigDaddy::pillar/$1');
+    $routes->post('bigdaddy/connection/(:segment)', 'PlatformBigDaddy::save/$1', ['filter' => 'csrf']);
+    $routes->post('bigdaddy/connection/(:segment)/test', 'PlatformBigDaddy::test/$1', ['filter' => 'csrf']);
     $routes->get('guide', 'Guide::index');
     $routes->get('guide/(:segment)', 'Guide::show/$1');
     $routes->get('api-usage', 'PlatformApiUsage::index');
@@ -631,6 +662,22 @@ $routes->group('api', ['namespace' => 'App\Controllers\Api'], static function ($
 $routes->get('api/docs', 'Api\V1\DocsController::index');
 $routes->get('api/v1/spec', 'Api\V1\DocsController::spec');
 $routes->get('api/v1/postman', 'Api\V1\DocsController::postman');
+
+// BigDaddy OAuth (ChatGPT sign in instead of a pasted token)
+$routes->get('.well-known/oauth-protected-resource/bigdaddy-mcp', 'BigDaddyOAuth::protectedResource');
+$routes->get('.well-known/oauth-authorization-server/bigdaddy-oauth', 'BigDaddyOAuth::metadata');
+$routes->get('.well-known/openid-configuration/bigdaddy-oauth', 'BigDaddyOAuth::metadata');
+$routes->post('bigdaddy-oauth/register', 'BigDaddyOAuth::register', ['filter' => 'rateLimit:20,60']);
+$routes->post('bigdaddy-oauth/token', 'BigDaddyOAuth::token', ['filter' => 'rateLimit:30,60']);
+
+// BigDaddy read only client report, opened with a secret link code
+$routes->get('client-view/(:segment)', 'BigDaddyClientView::show/$1', ['filter' => 'rateLimit:60,60']);
+$routes->post('client-view/(:segment)/website/add', 'BigDaddyClientView::websiteAdd/$1', ['filter' => 'rateLimit:30,60']);
+$routes->post('client-view/(:segment)/website/edit', 'BigDaddyClientView::websiteEdit/$1', ['filter' => 'rateLimit:30,60']);
+
+// BigDaddy MCP (platform level): Bearer token made on the BigDaddy Connect AI page
+$routes->post('bigdaddy-mcp', 'BigDaddyMcp::handle', ['filter' => 'rateLimit:120,60']);
+$routes->get('bigdaddy-mcp', 'BigDaddyMcp::stream');
 
 // OAuth 2.1 + discovery for URL-based MCP clients (ChatGPT etc.); the MCP endpoint itself is under apiAuth below.
 $routes->get('.well-known/oauth-protected-resource', 'OAuth::protectedResource');
