@@ -83,6 +83,12 @@ $brandInitial = mb_strtoupper(mb_substr($platformSiteName !== '' ? $platformSite
                 <span>AI voice agent</span>
             </a>
             <?php endif; ?>
+            <?php if ($isMainPlatformAdmin): ?>
+            <a href="<?= site_url('platform/bigdaddy') ?>" class="platform-side-link<?= $navActive === 'bigdaddy' ? ' is-active' : '' ?>">
+                <i class="fas fa-crown" aria-hidden="true"></i>
+                <span>BigDaddy</span>
+            </a>
+            <?php endif; ?>
             <a href="<?= site_url('platform/api-usage') ?>" class="platform-side-link<?= $navActive === 'api-usage' ? ' is-active' : '' ?>">
                 <i class="fas fa-plug" aria-hidden="true"></i>
                 <span>API Usage</span>
