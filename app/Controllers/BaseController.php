@@ -96,10 +96,7 @@ abstract class BaseController extends Controller
         if (! isset($data['unread_notifications'])) {
             $uid = (int) ($this->currentUser['id'] ?? 0);
             $data['unread_notifications'] = $uid > 0
-                ? (int) model(\App\Models\NotificationModel::class)
-                    ->where('user_id', $uid)
-                    ->where('is_read', 0)
-                    ->countAllResults()
+                ? model(\App\Models\NotificationModel::class)->countUnreadForUser($uid)
                 : 0;
         }
 

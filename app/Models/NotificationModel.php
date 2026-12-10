@@ -121,9 +121,13 @@ class NotificationModel extends Model
             return 0;
         }
 
-        return (int) $this->where('user_id', $userId)
+        // One count per person: 10 unread messages of the same chat link count as 1
+        $row = $this->select("COUNT(DISTINCT COALESCE(link, CONCAT('n', id))) AS total", false)
+            ->where('user_id', $userId)
             ->where('is_read', 0)
-            ->countAllResults();
+            ->first();
+
+        return (int) ($row['total'] ?? 0);
     }
 
     /**
