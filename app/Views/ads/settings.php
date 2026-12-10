@@ -55,6 +55,33 @@
             <button type="submit" class="btn btn-wa">Save settings</button>
         </form>
     </div>
+<div class="card mt-3" style="max-width: 760px;">
+    <div class="card-header"><h2 class="card-title mb-0">Conversions API</h2></div>
+    <div class="card-body py-3">
+        <p class="small text-muted">Tells Meta which Click-to-WhatsApp chats became a lead and which a sale, so your ads find more customers like them. Only chats that came from an ad are sent, no phone number or name is shared, and contacts who sent STOP are skipped.</p>
+        <form id="adsCapiForm" autocomplete="off">
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" id="adsCapiOn" name="enabled" value="1"<?= $capi['enabled'] ? ' checked' : '' ?>>
+                <label class="form-check-label" for="adsCapiOn">Send events to Meta</label>
+                <div class="invalid-feedback"></div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="adsCapiDataset">Dataset ID <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control font-monospace" id="adsCapiDataset" name="dataset" value="<?= esc($capi['dataset'], 'attr') ?>" maxlength="30">
+                    <div class="invalid-feedback"></div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="adsCapiToken">Access token <span class="text-danger">*</span></label>
+                    <input type="password" class="form-control" id="adsCapiToken" name="token" value="" autocomplete="new-password" maxlength="1000" placeholder="<?= $capi['token_saved'] ? 'Saved. Leave blank to keep it.' : 'Paste the token' ?>">
+                    <div class="form-text">Stored encrypted and never shown again.</div>
+                    <div class="invalid-feedback"></div>
+                </div>
+            </div>
+            <p class="small text-muted mb-3">Last 7 days: <?= (int) $capiStats['sent'] ?> sent, <?= (int) $capiStats['pending'] ?> waiting, <?= (int) $capiStats['failed'] ?> failed.</p>
+            <button type="submit" class="btn btn-wa">Save</button>
+        </form>
+    </div>
 </div>
 </div>
 <?= $this->endSection() ?>

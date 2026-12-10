@@ -243,6 +243,15 @@ class CustomerPaymentLinks
         ]);
 
         try {
+            (new LeadScoring())->add((int) $row['contact_id'], 'payment_paid');
+
+            // Click-to-WhatsApp sale: tell Meta (queued, only for chats that came from an ad).
+            (new MetaConversionsService())->queue('Purchase', (int) $row['contact_id'], (string) $row['link_id'], (float) $row['amount'], (string) ($row['currency'] ?? 'INR'));
+        } catch (\Throwable $e) {
+            log_message('warning', 'Lead scoring / CAPI queue failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+
+        try {
             model(NotificationModel::class)->notifyChatUsers(
                 'Payment received',
                 $name . ' paid ' . $amount . (($row['description'] ?? '') !== '' ? ' for ' . $row['description'] : ''),

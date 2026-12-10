@@ -148,6 +148,8 @@ class Ads extends BaseController
         return $this->render('ads/settings', [
             'pageTitle' => 'Ad settings',
             'values'    => (new AdsSettings())->current(),
+            'capi'      => (new \App\Libraries\MetaConversionsService())->current(),
+            'capiStats' => (new \App\Libraries\MetaConversionsService())->stats(),
         ]);
     }
 
@@ -179,5 +181,20 @@ class Ads extends BaseController
         $value = trim($value);
 
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) && strtotime($value) !== false ? $value . ' 00:00:00' : null;
+    }
+
+    // ===== Ads > Conversions API (10 Dec 2026): new functions are added here, at the end of the class =====
+
+    public function saveCapi(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('ads.accounts')) {
+            return $denied;
+        }
+
+        $res = (new \App\Libraries\MetaConversionsService())->save($this->requestInput());
+
+        return $res['ok']
+            ? $this->jsonResponse(true, null, $res['message'])
+            : $this->jsonResponse(false, null, $res['message'], $res['errors'] ?? [], $res['status']);
     }
 }

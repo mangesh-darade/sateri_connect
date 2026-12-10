@@ -29,6 +29,7 @@ class ConversationModel extends Model
         'frt_due_at',
         'intervened_at',
         'ctwa_referral',
+        'ctwa_clid',
     ];
 
     protected bool $allowEmptyInserts = false;

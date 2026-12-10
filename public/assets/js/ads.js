@@ -87,6 +87,28 @@
         });
     }
 
+    var $capi = $('#adsCapiForm');
+    if ($capi.length) {
+        $capi.on('submit', function (e) {
+            e.preventDefault();
+            var $btn = $capi.find('[type="submit"]').prop('disabled', true);
+            $capi.find('.is-invalid').removeClass('is-invalid');
+            APP.post(base + '/settings/capi', $capi.serialize())
+                .done(function (res) {
+                    APP.toast((res && res.message) || 'Saved', 'success');
+                    $capi.find('[name="token"]').val('');
+                })
+                .fail(function (xhr) {
+                    var errs = (xhr.responseJSON && xhr.responseJSON.errors) || {};
+                    $.each(errs, function (field, msg) {
+                        $capi.find('[name="' + field + '"]').addClass('is-invalid').closest('div').find('.invalid-feedback').first().text(msg);
+                    });
+                    APP.toast(errorMessage(xhr, 'Could not save'), 'error');
+                })
+                .always(function () { $btn.prop('disabled', false); });
+        });
+    }
+
     /* ---------- Wizard ---------- */
 
     var $w = $('#adsWizard');
