@@ -165,3 +165,6 @@ _modules/*
 # Real contact exports and AI/MCP-made pictures: never commit
 /writable/import_ready/
 /writable/social_ai/
+
+# Local zip backups
+app/Controllers.zip
