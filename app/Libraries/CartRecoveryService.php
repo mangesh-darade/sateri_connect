@@ -41,6 +41,9 @@ class CartRecoveryService
 
     private SettingsService $settings;
 
+    /** Contact saved from the order being handled (0 when none), used to start automations after the event. */
+    private int $lastContactId = 0;
+
     public function __construct(?SettingsService $settings = null)
     {
         $this->settings = $settings ?? service('settingsService');
@@ -169,6 +172,7 @@ class CartRecoveryService
             return ['ok' => false, 'status' => 500, 'message' => 'Could not process the event.'];
         }
         $this->note($platform, 'ok', '');
+        $this->fireOrderAutomation($platform, $topic, $data, $headers);
 
         return ['ok' => true, 'status' => 200, 'message' => 'OK'];
     }
@@ -182,6 +186,7 @@ class CartRecoveryService
     {
         try {
             $res = (new StoreCustomerSync($this))->fromOrder($platform, $o);
+            $this->lastContactId = (int) ($res['data']['contact_id'] ?? 0);
             if ($res['message'] !== 'Customer sync is off.' && ! str_starts_with($res['message'], 'Skipped')) {
                 $this->settings->set(self::GROUP . '.last_customer', json_encode(['platform' => $platform, 'ok' => $res['ok'], 'message' => $res['message'] . ' (from checkout)', 'at' => time()]), self::GROUP, false);
             }
@@ -750,5 +755,56 @@ class CartRecoveryService
             ->orderBy('c.id', 'DESC')->limit($limit)->get()->getResultArray();
 
         return ['rows' => $rows, 'counts' => $counts, 'recovered_amount' => $amount];
+    }
+
+    // ===== Store > Order automations (11 Dec 2026): new functions are added here, at the end of the class =====
+
+    /**
+     * Starts the "Shopify / store event" automations for an order event (topic such as orders/create or order.created).
+     * Needs the order to have given a phone number (the customer becomes a contact). A repeated delivery of the same
+     * webhook is ignored for a day. Never fails the webhook.
+     *
+     * @param array<string, mixed>  $o
+     * @param array<string, string> $headers
+     */
+    private function fireOrderAutomation(string $platform, string $topic, array $o, array $headers): void
+    {
+        try {
+            // Not orders/updated or orders/edited (Shopify) or order.updated (WooCommerce): they are sent many times per
+            // order, and an automation without a topic filter would message the customer each time.
+            $topics = $platform === 'shopify'
+                ? ['orders/create', 'orders/paid', 'orders/fulfilled', 'orders/cancelled']
+                : ['order.created'];
+            if (! in_array($topic, $topics, true) || $this->lastContactId <= 0) {
+                return;
+            }
+
+            $deliveryId = trim((string) ($headers[$platform === 'shopify' ? 'x-shopify-webhook-id' : 'x-wc-webhook-delivery-id'] ?? ''));
+            if ($deliveryId !== '') {
+                $key = 'store_hook_' . md5($platform . $deliveryId);
+                if (cache($key) !== null) {
+                    return;
+                }
+            }
+
+            $contactId = $this->lastContactId;
+            service('automationEngine')->processTrigger('shopify_event', [
+                'contact_id'    => $contactId,
+                'contact'       => model(ContactModel::class)->find($contactId),
+                'shopify_topic' => $topic,
+                'event_topic'   => $topic,
+                'platform'      => $platform,
+                'order_id'      => (string) ($o['id'] ?? ''),
+                'order_status'  => strtolower((string) ($o['status'] ?? $o['financial_status'] ?? '')),
+                'total'         => (string) ($o['total'] ?? $o['total_price'] ?? ''),
+                'currency'      => (string) ($o['currency'] ?? ''),
+            ]);
+            // Saved only after a successful run, so a failed run is tried again on the next delivery.
+            if ($deliveryId !== '') {
+                cache()->save($key, 1, 86400);
+            }
+        } catch (Throwable $e) {
+            log_message('warning', 'CartRecoveryService::fireOrderAutomation ' . $e::class . ': ' . $e->getMessage());
+        }
     }
 }
