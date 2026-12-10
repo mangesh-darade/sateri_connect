@@ -194,6 +194,20 @@ class Auth extends BaseController
         }
 
         $oauthReturn = (string) $this->session->get('oauth_return');
+
+        // Password is right but this user has two-factor login: nobody is signed in until the code is checked.
+        if (\App\Libraries\TotpService::enabled($user)) {
+            $this->session->set('pending_2fa', [
+                'user_id'      => (int) $user['id'],
+                'tenant_key'   => (string) ($tenantKey ?? \App\Libraries\TenantContext::get() ?? ''),
+                'expires'      => time() + 300,
+                'oauth_return' => $oauthReturn,
+                'redirect'     => (string) $this->session->getFlashdata('redirect_after_login'),
+            ]);
+
+            return redirect()->to(site_url('login/2fa'));
+        }
+
         $this->clearAttempts($key);
         LoginThrottle::clear($email, $ip);
         $this->establishSession($user, $tenantKey ?? \App\Libraries\TenantContext::get());
@@ -757,5 +771,70 @@ class Auth extends BaseController
     protected function clearAttempts(string $key): void
     {
         cache()->delete($key);
+    }
+
+    // ===== Auth > Two-factor login (12 Dec 2026): new functions are added here, at the end of the class =====
+
+    /**
+     * Second step of the login for users with two-factor login: the 6 digit code or a recovery code.
+     */
+    public function twoFactor(): string|ResponseInterface
+    {
+        $pending = $this->session->get('pending_2fa');
+        if (! is_array($pending) || (int) ($pending['expires'] ?? 0) < time()) {
+            $this->session->remove('pending_2fa');
+
+            return redirect()->to(site_url('login'))->with('error', 'Your sign in timed out. Please sign in again.');
+        }
+
+        if (strtolower($this->request->getMethod()) !== 'post') {
+            return view('auth/two_factor', ['pageTitle' => 'Two-Factor Code']);
+        }
+
+        $tenantKey = (string) ($pending['tenant_key'] ?? '');
+        if ($tenantKey !== '' && \App\Libraries\MasterTenantRepository::masterConfigured()
+            && ! (new \App\Libraries\TenantConnection())->apply($tenantKey, 'login')) {
+            return redirect()->to(site_url('login'))->with('error', 'Unable to connect to your workspace. Contact support.');
+        }
+
+        $users = model(UserModel::class);
+        $user  = $users->find((int) ($pending['user_id'] ?? 0));
+        if (! is_array($user) || ($user['status'] ?? '') !== 'active' || ! \App\Libraries\TotpService::enabled($user)) {
+            $this->session->remove('pending_2fa');
+
+            return redirect()->to(site_url('login'))->with('error', 'Please sign in again.');
+        }
+
+        $result = (new \App\Libraries\TotpService())->attempt($user, (string) $this->request->getPost('code'));
+        if ($result !== 'ok') {
+            (new ActivityLogger())->log('login_failed', 'auth', 'Wrong two-factor code', ['user_id' => $user['id']]);
+            if ($result === 'blocked') {
+                $this->session->remove('pending_2fa');
+
+                return redirect()->to(site_url('login'))->with('error', 'Too many wrong codes. Please try again in 15 minutes.');
+            }
+
+            return redirect()->to(site_url('login/2fa'))->with('error', 'That code is not right. Try again.');
+        }
+
+        $this->session->remove('pending_2fa');
+        $ip = $this->request->getIPAddress() ?: 'unknown';
+        $this->clearAttempts('login_attempts_' . md5($ip));
+        LoginThrottle::clear((string) $user['email'], $ip);
+        $this->establishSession($user, $tenantKey !== '' ? $tenantKey : null);
+        $users->update((int) $user['id'], ['last_login' => date('Y-m-d H:i:s')]);
+        (new ActivityLogger())->log('login', 'auth', 'User logged in (two-factor)', ['user_id' => $user['id']]);
+
+        $oauthReturn = (string) ($pending['oauth_return'] ?? '');
+        $redirect    = (string) ($pending['redirect'] ?? '');
+        if ($redirect !== '' && ! str_starts_with($redirect, site_url())) {
+            $redirect = '';
+        }
+        if ($redirect === '') {
+            $redirect = $oauthReturn !== '' && str_starts_with($oauthReturn, site_url('oauth/authorize')) ? $oauthReturn : site_url(landing_path() ?? 'dashboard');
+        }
+        $this->session->remove('oauth_return');
+
+        return redirect()->to($redirect)->with('success', 'Welcome back, ' . ($user['name'] ?? 'User') . '!');
     }
 }

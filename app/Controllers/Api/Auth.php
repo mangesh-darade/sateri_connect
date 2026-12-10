@@ -57,6 +57,18 @@ class Auth extends BaseApiController
             return $this->respondError('Account is inactive.', [], 403);
         }
 
+        // Two-factor users must send the code (or a recovery code) as "otp"; without it no token is given.
+        if (\App\Libraries\TotpService::enabled($user)) {
+            $otp = trim((string) ($input['otp'] ?? ''));
+            if ($otp === '') {
+                return $this->respondError('A two-factor code is required. Send it as "otp".', [], 401);
+            }
+            $check = (new \App\Libraries\TotpService())->attempt($user, $otp);
+            if ($check !== 'ok') {
+                return $this->respondError($check === 'blocked' ? 'Too many wrong codes. Try again in 15 minutes.' : 'Invalid two-factor code.', [], $check === 'blocked' ? 429 : 401);
+            }
+        }
+
         LoginThrottle::clear($email, $ip);
 
         $role = model(RoleModel::class)->find((int) ($user['role_id'] ?? 0));

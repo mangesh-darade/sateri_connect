@@ -30,6 +30,10 @@ class UserModel extends Model
         'status',
         'last_login',
         'remember_token',
+        'totp_secret',
+        'totp_enabled_at',
+        'totp_recovery',
+        'totp_last_step',
     ];
 
     protected bool $allowEmptyInserts = false;
