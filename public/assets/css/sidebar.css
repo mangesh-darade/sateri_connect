@@ -5,8 +5,8 @@
 :root {
     --sidebar-w: 256px;
     --sidebar-collapsed-w: 72px;
-    --elint-primary: #e11d48;
-    --elint-primary-soft: #fff1f2;
+    --elint-primary: #1a5f66;
+    --elint-primary-soft: #e6f0f1;
     --elint-border: #E5E7EB;
     --elint-text: #1a1228;
     --elint-muted: #6b7280;
@@ -111,7 +111,7 @@ body.layout-fixed .main-sidebar.elint-sidebar > .sidebar {
     width: 32px;
     height: 32px;
     border-radius: 9px;
-    background: linear-gradient(145deg, #e11d48 0%, #9f1239 100%);
+    background: linear-gradient(145deg, #1a5f66 0%, #0f3b40 100%);
     color: #fff;
     display: inline-flex;
     align-items: center;
@@ -304,7 +304,7 @@ body.layout-fixed .main-sidebar.elint-sidebar > .sidebar {
 .elint-sidebar .nav-sidebar > .nav-item > .nav-link:focus-visible,
 .elint-sidebar .sidebar-footer-links .nav-link:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.16) !important;
+    box-shadow: 0 0 0 3px rgba(26, 95, 102, 0.16) !important;
 }
 
 /* Parent active */
@@ -580,7 +580,7 @@ body.sidebar-mini.sidebar-collapse .elint-sidebar .sidebar-footer-links .nav-lin
 }
 .elint-sidebar .sidebar-footer-links .nav-link.app-sidebar-toggle.active .nav-icon {
     background: #fff;
-    box-shadow: 0 0 0 1px rgba(225, 29, 72, .15);
+    box-shadow: 0 0 0 1px rgba(26, 95, 102, .15);
 }
 .elint-sidebar .sidebar-footer-links .app-sidebar-tree > .nav-item > .nav-link {
     display: flex !important;
@@ -600,7 +600,7 @@ body.sidebar-mini.sidebar-collapse .elint-sidebar .app-sidebar-item.menu-open > 
    hover, active row and submenu. Group keys come from data-grp in layouts/main.php.
    ========================================================================== */
 .elint-sidebar [data-grp] { --grp: var(--elint-primary); }
-.elint-sidebar [data-grp="home"]       { --grp: #e11d48; }
+.elint-sidebar [data-grp="home"]       { --grp: #1a5f66; }
 .elint-sidebar [data-grp="inbox"]      { --grp: #2563eb; }
 .elint-sidebar [data-grp="data"]       { --grp: #0d9488; }
 .elint-sidebar [data-grp="marketing"]  { --grp: #ea580c; }
@@ -691,4 +691,172 @@ body.sidebar-mini.sidebar-collapse .elint-sidebar .app-sidebar-item.menu-open > 
 .elint-sidebar .app-sidebar-tree > .nav-item > .nav-link.active .nav-icon,
 .elint-sidebar .app-sidebar-tree > .nav-item.is-active > .nav-link .nav-icon {
     color: var(--grp) !important;
+}
+
+/* ===== Sidebar colours = ElintOm site menu (black rail, teal open item, grey submenu, green active sub item) ===== */
+.elint-sidebar {
+    --side-bg: #000;
+    --side-line: #111;
+    --side-text: #ccc;
+    --side-white: #fff;
+    --side-sub-bg: #929292;
+    --side-sub-line: #9a9a9c;
+    --side-sub-active: #40b960;
+}
+.main-sidebar.elint-sidebar,
+body.layout-fixed .main-sidebar.elint-sidebar > .elint-menu-search,
+.elint-sidebar .sidebar-footer-links {
+    background: var(--side-bg) !important;
+    border-color: var(--side-line) !important;
+}
+.elint-brand.brand-link {
+    background: var(--side-bg) !important;
+    border-bottom-color: var(--side-line) !important;
+}
+.elint-menu-search-input {
+    background: #111;
+    border-color: var(--side-line);
+    color: var(--side-text);
+}
+.elint-menu-search-input:focus {
+    border-color: var(--elint-primary);
+    box-shadow: 0 0 0 3px rgba(26, 95, 102, 0.3);
+}
+.elint-sidebar .app-sidebar-group-title {
+    color: #9aa5b1;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link,
+.elint-sidebar .sidebar-footer-links .nav-link,
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link p,
+.elint-sidebar .sidebar-footer-links .nav-link p {
+    color: var(--side-text) !important;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link,
+.elint-sidebar .sidebar-footer-links .nav-link {
+    width: 100% !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: inset 0 -1px 0 var(--side-line) !important;
+}
+body:not(.sidebar-collapse) .elint-sidebar .sidebar,
+body:not(.sidebar-collapse) .elint-sidebar .nav-sidebar,
+body:not(.sidebar-collapse) .elint-sidebar .sidebar-nav-scroll,
+body:not(.sidebar-collapse) .elint-sidebar .sidebar-footer-links {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+.elint-sidebar .app-sidebar-group-title {
+    padding: 0 14px;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link .nav-icon {
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--side-text) !important;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link .nav-icon svg {
+    stroke: var(--side-text) !important;
+}
+.elint-sidebar .sidebar-link-arrow,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link .sidebar-link-arrow {
+    color: var(--side-text) !important;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link:hover {
+    background: #1a1a1a !important;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active,
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active:hover,
+.elint-sidebar .sidebar-footer-links .nav-link.active,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link,
+.elint-sidebar .sidebar-footer-links .app-sidebar-item.menu-open > .nav-link.app-sidebar-toggle,
+.elint-sidebar .sidebar-footer-links .nav-link.app-sidebar-toggle.active {
+    background: var(--elint-primary) !important;
+    color: var(--side-text) !important;
+    box-shadow: inset 0 -1px 0 var(--elint-primary) !important;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active .nav-icon,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link .nav-icon,
+.elint-sidebar .sidebar-footer-links .nav-link.app-sidebar-toggle.active .nav-icon {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.elint-sidebar .app-sidebar-item.menu-open > .app-sidebar-tree {
+    background: var(--side-sub-bg) !important;
+    border-left: 0 !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link,
+.elint-sidebar .sidebar-footer-links .app-sidebar-tree > .nav-item > .nav-link,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link p,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link .nav-icon {
+    color: var(--side-text) !important;
+    border-radius: 0 !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link:hover {
+    background: rgba(0, 0, 0, 0.2) !important;
+    color: var(--side-text) !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link.active,
+.elint-sidebar .app-sidebar-tree > .nav-item.is-active > .nav-link {
+    background: var(--side-sub-active) !important;
+    color: var(--side-text) !important;
+    box-shadow: none !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link.active .nav-icon,
+.elint-sidebar .app-sidebar-tree > .nav-item.is-active > .nav-link .nav-icon,
+.elint-sidebar .app-sidebar-tree > .nav-item.is-active > .nav-link p {
+    color: var(--side-text) !important;
+}
+
+/* Exact ElintOm menu: 40px rows, 14px text, white on the open/active rows, light line inside the grey submenu */
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link p,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link p {
+    font-size: 14px;
+    font-weight: 400;
+}
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active,
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active p,
+.elint-sidebar .nav-sidebar > .nav-item > .nav-link.active .nav-icon svg,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link p,
+.elint-sidebar .app-sidebar-item.menu-open > .nav-link .nav-icon svg,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link p,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link .nav-icon,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link .nav-icon svg {
+    color: var(--side-white) !important;
+    stroke: var(--side-white);
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link {
+    min-height: 40px !important;
+    height: 40px !important;
+    box-shadow: inset 0 -1px 0 var(--side-sub-line) !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link.active,
+.elint-sidebar .app-sidebar-tree > .nav-item.is-active > .nav-link {
+    box-shadow: inset 0 -1px 0 var(--side-sub-active) !important;
+}
+
+/* Submenu = ElintOm: full width grey block, no inset, no side line, rows flush */
+.elint-sidebar .app-sidebar-item.menu-open > .app-sidebar-tree,
+.elint-sidebar .sidebar-footer-links .app-sidebar-item.menu-open > .app-sidebar-tree {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    border: 0 !important;
+    border-left: 0 !important;
+    animation: none;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link:hover,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link.active,
+.elint-sidebar .sidebar-footer-links .app-sidebar-tree > .nav-item > .nav-link {
+    padding: 0 12px 0 14px !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+}
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link .nav-icon,
+.elint-sidebar .app-sidebar-tree > .nav-item > .nav-link .nav-icon svg {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px;
 }

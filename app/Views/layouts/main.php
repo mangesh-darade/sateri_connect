@@ -60,6 +60,24 @@
                 </div>
             </li>
             <?php
+            $elintomLmsUrl = '';
+            if (function_exists('can') && can('contacts.view')) {
+                try {
+                    $elintomCfg = (new \App\Libraries\ElintOmCustomerSyncService())->getConfig();
+                    if ($elintomCfg['enabled'] && $elintomCfg['base_url'] !== '') {
+                        $elintomLmsUrl = $elintomCfg['base_url'] . '/Leads/pipeline';
+                    }
+                } catch (\Throwable) {
+                    $elintomLmsUrl = '';
+                }
+            }
+            ?>
+            <?php if ($elintomLmsUrl !== ''): ?>
+            <li class="nav-item ms-2">
+                <a class="btn btn-sm btn-wa" href="<?= esc($elintomLmsUrl, 'attr') ?>" target="_blank" rel="noopener" title="Open LMS in ElintOm"><i class="fas fa-user-tie me-1"></i>LMS</a>
+            </li>
+            <?php endif; ?>
+            <?php
             $walletChip = null;
             if (function_exists('can') && can('settings.view') && function_exists('is_meta_provider') && is_meta_provider()) {
                 try {
