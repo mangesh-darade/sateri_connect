@@ -1103,16 +1103,6 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                     </div>
                                     <div class="form-text">Leave masked blank to keep the current key.</div>
                                 </div>
-                                <div class="mb-3">
-                                    <label class="form-label" for="elintom_sso_secret">Outreach Sign-in Secret</label>
-                                    <div class="input-group input-secret">
-                                        <input type="password" name="elintom_sso_secret" id="elintom_sso_secret"
-                                               class="form-control" value="<?= $val($elintom, 'sso_secret') ?>"
-                                               autocomplete="off" placeholder="Same as OUTREACH_SSO_SECRET in ElintOm">
-                                        <button class="btn btn-outline-secondary toggle-secret" type="button"><i class="fas fa-eye"></i></button>
-                                    </div>
-                                    <div class="form-text">Used only for sign-in from the ElintOm LMS menu. Use a long random value, not the Api3 key.</div>
-                                </div>
                                 <div class="d-flex flex-wrap gap-2">
                                     <?php if ($canEditSettings): ?>
                                         <button type="button" class="btn btn-outline-secondary" id="btnTestElintOm">
@@ -2150,7 +2140,6 @@ $(function () {
             voice_agent_enabled: $('#voice_agent_enabled').is(':checked') ? '1' : '0',
             voice_agent_consent_ok: $('#voice_agent_consent_ok').is(':checked') ? '1' : '0',
             voice_agent_use_platform: $('#voice_agent_use_platform').is(':checked') ? '1' : '0',
-            elintom_sso_secret: ($('#elintom_sso_secret').val() || '').toString(),
             voice_agent_max_per_hour: $('#voice_agent_max_per_hour').val() || '50'
         };
     }

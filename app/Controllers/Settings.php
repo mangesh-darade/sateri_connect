@@ -204,7 +204,6 @@ class Settings extends BaseController
         $data['elintom'] = [
             'base_url'    => (string) ($elintomCfg['base_url'] ?? ''),
             'private_key' => $this->maskSecret((string) ($elintomCfg['private_key'] ?? '')),
-            'sso_secret'  => $this->maskSecret((string) ($elintomCfg['sso_secret'] ?? '')),
             'enabled'     => ! empty($elintomCfg['enabled']),
         ];
 
@@ -625,13 +624,6 @@ class Settings extends BaseController
                 }
                 $elintom->setConfig($payload);
             }
-                $ssoSecret = trim((string) $this->request->getPost('elintom_sso_secret'));
-                if ($ssoSecret !== '' && ! str_contains($ssoSecret, '•')) {
-                    if (strlen($ssoSecret) < 32) {
-                        return $this->jsonResponse(false, null, 'Outreach Sign-in Secret must be at least 32 characters.', [], 422);
-                    }
-                    $payload['sso_secret'] = $ssoSecret;
-                }
 
             if ($section === 'voiceagent') {
                 $voice   = new \App\Libraries\VoiceAgentLeadService();

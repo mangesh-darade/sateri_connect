@@ -23,7 +23,7 @@ class ElintOmCustomerSyncService
     }
 
     /**
-     * @return array{base_url: string, private_key: string, sso_secret: string, enabled: bool}
+     * @return array{base_url: string, private_key: string, enabled: bool}
      */
     public function getConfig(): array
     {
@@ -32,7 +32,6 @@ class ElintOmCustomerSyncService
         return [
             'base_url'    => rtrim(trim((string) $s->get('elintom_base_url', '')), '/'),
             'private_key' => (string) $s->get('elintom_api_private_key', ''),
-            'sso_secret'  => (string) $s->get('elintom_sso_secret', ''),
             // Unset means active, so installs that already have credentials keep syncing.
             'enabled'     => (string) $s->get('elintom_enabled', '1') !== '0',
         ];
@@ -70,13 +69,6 @@ class ElintOmCustomerSyncService
             $key = (string) $config['private_key'];
             if ($key !== '' && ! str_contains($key, '•')) {
                 $this->settings->set('elintom_api_private_key', $key, 'elintom', true);
-            }
-        }
-
-        if (array_key_exists('sso_secret', $config)) {
-            $secret = (string) $config['sso_secret'];
-            if ($secret !== '' && ! str_contains($secret, '•')) {
-                $this->settings->set('elintom_sso_secret', $secret, 'elintom', true);
             }
         }
     }
@@ -515,4 +507,48 @@ class ElintOmCustomerSyncService
 
         return $out;
     }
+
+    // ===== Outreach sign-in (10 Dec 2026): new functions are added here, at the end of the class =====
+
+    /**
+     * Asks the client's ElintOm (Api3 action outreach_sso_verify) whether this one-time token was made for this email.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function verifySsoToken(string $token, string $email): array
+    {
+        $cfg = $this->getConfig();
+        if ($cfg['base_url'] === '' || $cfg['private_key'] === '') {
+            return ['ok' => false, 'message' => 'ElintOm URL or API key is not saved.'];
+        }
+
+        $ch = curl_init($this->resolveEshopEndpoint($cfg['base_url']));
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => http_build_query([
+                'privatekey' => $cfg['private_key'],
+                'action'     => 'outreach_sso_verify',
+                'token'      => $token,
+                'email'      => $email,
+            ]),
+            CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_CONNECTTIMEOUT => 8,
+        ]);
+        $raw   = curl_exec($ch);
+        $errno = curl_errno($ch);
+        curl_close($ch);
+        if ($errno) {
+            return ['ok' => false, 'message' => 'ElintOm could not be reached.'];
+        }
+
+        $decoded = $this->decodeJson(is_string($raw) ? $raw : '');
+        if ($decoded === null || strtoupper((string) ($decoded['status'] ?? '')) !== 'SUCCESS') {
+            return ['ok' => false, 'message' => 'ElintOm did not confirm the sign-in.'];
+        }
+
+        return ['ok' => true, 'message' => 'OK'];
+    }
+
 }

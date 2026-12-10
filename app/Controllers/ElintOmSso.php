@@ -12,8 +12,8 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 /**
  * Opens Outreach from the ElintOm LMS menu without a second login.
- * ElintOm sends its own URL, the user email, a time and a nonce, signed with the Outreach Sign-in Secret
- * that is saved in Settings > ElintOm POS. The client is the one whose saved ElintOm domain URL matches.
+ * ElintOm sends its own URL, the user email, a time and a one-time token. Sateri asks that ElintOm to confirm
+ * the token (Api3 action outreach_sso_verify, with the Api3 private key saved in Settings > ElintOm POS). The client is the one whose saved ElintOm domain URL matches.
  */
 class ElintOmSso extends Auth
 {
@@ -24,40 +24,28 @@ class ElintOmSso extends Auth
         $elintom_url = $this->normalizeUrl((string) $this->request->getPost('u'));
         $email       = strtolower(trim((string) $this->request->getPost('e')));
         $time        = (int) $this->request->getPost('t');
-        $nonce       = trim((string) $this->request->getPost('n'));
-        $signature   = trim((string) $this->request->getPost('s'));
+        $token       = trim((string) $this->request->getPost('k'));
 
-        if ($elintom_url === '' || $email === '' || $time <= 0 || $nonce === '' || $signature === '') {
+        if ($elintom_url === '' || $email === '' || $time <= 0 || $token === '') {
             return $this->showError('Invalid Outreach link.', 400);
         }
 
-        if (! self::isFresh($time, $this->tokenLifetime) || preg_match('/^[a-f0-9]{32}$/', $nonce) !== 1 || preg_match('/^[a-f0-9]{64}$/', $signature) !== 1) {
+        if (! self::isFresh($time, $this->tokenLifetime) || preg_match('/^[a-f0-9]{64}$/', $token) !== 1) {
             log_message('warning', 'ElintOm SSO rejected (old or malformed link) from {ip}', ['ip' => $this->request->getIPAddress()]);
 
             return $this->showError('Outreach link expired. Open Outreach again from ElintOm.', 403);
         }
 
-        $private_key = $this->connectTenantByElintOmUrl($elintom_url);
-        if ($private_key === null) {
+        if (! $this->connectTenantByElintOmUrl($elintom_url)) {
             return $this->showError('Outreach account not found for this ElintOm URL.', 404);
         }
 
-        if (! hash_equals(self::signLink($elintom_url, $email, $time, $nonce, $private_key), $signature)) {
-            log_message('warning', 'ElintOm SSO bad signature for client {key} from {ip}', ['key' => (string) \App\Libraries\TenantContext::get(), 'ip' => $this->request->getIPAddress()]);
+        // ElintOm confirms the token once and deletes it, so a link cannot be used twice.
+        $verified = (new ElintOmCustomerSyncService())->verifySsoToken($token, $email);
+        if (! $verified['ok']) {
+            log_message('warning', 'ElintOm SSO not confirmed for client {key} from {ip}: {msg}', ['key' => (string) \App\Libraries\TenantContext::get(), 'ip' => $this->request->getIPAddress(), 'msg' => $verified['message']]);
 
-            return $this->showError('Outreach link could not be verified.', 403);
-        }
-        // Creating the file with mode "x" fails when it exists, so only one request can use a link.
-        $nonce_file = WRITEPATH . 'cache/elintom_sso_' . $nonce;
-        $nonce_handle = is_dir(WRITEPATH . 'cache') ? @fopen($nonce_file, 'x') : false;
-        if ($nonce_handle === false) {
-            return $this->showError('Outreach link was already used. Open Outreach again from ElintOm.', 403);
-        }
-        fclose($nonce_handle);
-        foreach (glob(WRITEPATH . 'cache/elintom_sso_*') ?: [] as $old_file) {
-            if (filemtime($old_file) < time() - $this->tokenLifetime * 2) {
-                @unlink($old_file);
-            }
+            return $this->showError('Outreach link could not be verified. Open Outreach again from ElintOm.', 403);
         }
 
         $user = model(UserModel::class)->findByEmail($email);
@@ -90,47 +78,42 @@ class ElintOmSso extends Auth
 
     /**
      * Finds the client whose saved ElintOm domain URL equals the given one, connects to that client
-     * and returns its saved Outreach sign-in secret. Null when no client matches.
+     * and returns true. False when no client matches.
      */
-    protected function connectTenantByElintOmUrl(string $elintom_url): ?string
+    protected function connectTenantByElintOmUrl(string $elintom_url): bool
     {
         $connection = new TenantConnection();
 
         // Client already bound by the request host (legacy subdomain install).
-        $private_key = $this->privateKeyIfUrlMatches($elintom_url);
-        if ($private_key !== null) {
-            return $private_key;
+        if ($this->urlMatches($elintom_url)) {
+            return true;
         }
 
         if (! MasterTenantRepository::masterConfigured()) {
-            return null;
+            return false;
         }
         foreach ((new MasterTenantRepository())->listActiveTenants() as $tenant) {
             $tenant_key = (string) ($tenant['key'] ?? '');
             if ($tenant_key === '' || ! $connection->apply($tenant_key, 'elintom_sso')) {
                 continue;
             }
-            $private_key = $this->privateKeyIfUrlMatches($elintom_url);
-            if ($private_key !== null) {
-                return $private_key;
+            if ($this->urlMatches($elintom_url)) {
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
-    protected function privateKeyIfUrlMatches(string $elintom_url): ?string
+    protected function urlMatches(string $elintom_url): bool
     {
         try {
             $config = (new ElintOmCustomerSyncService())->getConfig();
         } catch (\Throwable $e) {
-            return null;
-        }
-        if (! $config['enabled'] || $config['sso_secret'] === '' || $this->normalizeUrl($config['base_url']) !== $elintom_url) {
-            return null;
+            return false;
         }
 
-        return $config['sso_secret'];
+        return $config['enabled'] && $config['private_key'] !== '' && $this->normalizeUrl($config['base_url']) === $elintom_url;
     }
 
     /** Lower case, no scheme, no "www.", no trailing slash: http://Localhost/ElintOm/ = localhost/elintom */
@@ -169,12 +152,6 @@ class ElintOmSso extends Auth
         log_activity('create', 'users', 'Outreach user created from ElintOm sign-in', ['email' => $email], (int) $user_id);
 
         return $users->find((int) $user_id);
-    }
-
-    /** Signature the ElintOm side must send: HMAC SHA-256 over a purpose word, URL, email, time and nonce. */
-    public static function signLink(string $elintom_url, string $email, int $time, string $nonce, string $secret): string
-    {
-        return hash_hmac('sha256', 'outreach-sso|' . $elintom_url . '|' . $email . '|' . $time . '|' . $nonce, $secret);
     }
 
     public static function isFresh(int $time, int $lifetime, ?int $now = null): bool
