@@ -23,7 +23,7 @@ class ElintOmCustomerSyncService
     }
 
     /**
-     * @return array{base_url: string, private_key: string, enabled: bool}
+     * @return array{base_url: string, private_key: string, sso_secret: string, enabled: bool}
      */
     public function getConfig(): array
     {
@@ -32,6 +32,7 @@ class ElintOmCustomerSyncService
         return [
             'base_url'    => rtrim(trim((string) $s->get('elintom_base_url', '')), '/'),
             'private_key' => (string) $s->get('elintom_api_private_key', ''),
+            'sso_secret'  => (string) $s->get('elintom_sso_secret', ''),
             // Unset means active, so installs that already have credentials keep syncing.
             'enabled'     => (string) $s->get('elintom_enabled', '1') !== '0',
         ];
@@ -69,6 +70,13 @@ class ElintOmCustomerSyncService
             $key = (string) $config['private_key'];
             if ($key !== '' && ! str_contains($key, '•')) {
                 $this->settings->set('elintom_api_private_key', $key, 'elintom', true);
+            }
+        }
+
+        if (array_key_exists('sso_secret', $config)) {
+            $secret = (string) $config['sso_secret'];
+            if ($secret !== '' && ! str_contains($secret, '•')) {
+                $this->settings->set('elintom_sso_secret', $secret, 'elintom', true);
             }
         }
     }

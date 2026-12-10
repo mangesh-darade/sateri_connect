@@ -42,6 +42,7 @@ class SettingsService
         'sendgrid_api_key',
         'ses_secret_key',
         'elintom_api_private_key',
+        'elintom_sso_secret',
         'ai_api_key',
         'recaptcha_secret_key',
     ];

@@ -107,6 +107,7 @@ class Filters extends BaseFilters
                     'bigdaddy-oauth/register',
                     'bigdaddy-oauth/token',
                     'bigdaddy-mcp',
+                    'elintom/sso',
                     'install',
                     'install/*',
                 ],
