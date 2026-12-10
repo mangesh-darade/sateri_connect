@@ -50,6 +50,10 @@ class ElintOmSso extends Auth
 
         // ElintOm confirms the token once and deletes it, so a link cannot be used twice.
         $verified = (new ElintOmCustomerSyncService())->verifySsoToken($token, $email);
+        if (! $verified['ok'] && ! empty($verified['timeout'])) {
+            // A slow ElintOm is not a wrong try: it does not count towards the limit.
+            return $this->showError('ElintOm is slow to answer. Open Outreach again from ElintOm.', 504);
+        }
         if (! $verified['ok']) {
             cache()->save($fail_key, (int) cache($fail_key) + 1, 600);
             log_message('warning', 'ElintOm SSO not confirmed for client {key} from {ip}: {msg}', ['key' => (string) \App\Libraries\TenantContext::get(), 'ip' => $this->request->getIPAddress(), 'msg' => $verified['message']]);

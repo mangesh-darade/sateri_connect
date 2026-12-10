@@ -513,7 +513,7 @@ class ElintOmCustomerSyncService
     /**
      * Asks the client's ElintOm (Api3 action outreach_sso_verify) whether this one-time token was made for this email.
      *
-     * @return array{ok: bool, message: string}
+     * @return array{ok: bool, message: string, timeout?: bool}
      */
     public function verifySsoToken(string $token, string $email): array
     {
@@ -533,14 +533,14 @@ class ElintOmCustomerSyncService
                 'email'      => $email,
             ]),
             CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
-            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_TIMEOUT        => 10,
             CURLOPT_CONNECTTIMEOUT => 4,
         ]);
         $raw   = curl_exec($ch);
         $errno = curl_errno($ch);
         curl_close($ch);
         if ($errno) {
-            return ['ok' => false, 'message' => 'ElintOm could not be reached.'];
+            return ['ok' => false, 'timeout' => $errno === CURLE_OPERATION_TIMEDOUT, 'message' => 'ElintOm could not be reached.'];
         }
 
         $decoded = $this->decodeJson(is_string($raw) ? $raw : '');
