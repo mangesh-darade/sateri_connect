@@ -216,6 +216,8 @@ class Settings extends BaseController
             'max_per_hour' => $voiceCfg['max_per_hour'],
             'use_platform' => $voiceCfg['use_platform'],
             'platform_ready' => (new \App\Libraries\VoiceAgentLeadService())->platformReady(),
+            'webhook_url'    => site_url('webhooks/voice-agent' . ((string) \App\Libraries\TenantContext::get() !== '' ? '/' . \App\Libraries\TenantContext::get() : '')),
+            'webhook_secret' => (new \App\Libraries\VoiceCallService())->secret(),
         ];
 
         $aiCfg = $settings->getAiConfig();

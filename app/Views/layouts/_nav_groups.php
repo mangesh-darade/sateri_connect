@@ -136,6 +136,22 @@ if (function_exists('can') && can('sequences.view')) {
         'match' => ['sequences'],
     ];
 }
+if (function_exists('can') && can('pipeline.view')) {
+    $automationItems[] = [
+        'label' => 'Pipeline',
+        'icon' => 'kanban',
+        'url' => site_url('pipeline'),
+        'match' => ['pipeline'],
+    ];
+}
+if (function_exists('can') && can('tasks.view')) {
+    $automationItems[] = [
+        'label' => 'Tasks',
+        'icon' => 'list-checks',
+        'url' => site_url('tasks'),
+        'match' => ['tasks'],
+    ];
+}
 if (function_exists('can') && can('keywords.view')) {
     $automationItems[] = [
         'label' => 'Keywords',

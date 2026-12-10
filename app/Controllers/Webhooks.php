@@ -859,6 +859,11 @@ class Webhooks extends Controller
         if ($adId !== '' && array_key_exists('ctwa_referral', $conversation) && trim((string) $conversation['ctwa_referral']) === '') {
             $convUpdate['ctwa_referral'] = mb_substr($adId, 0, 255);
         }
+        // The click id Meta needs for the Conversions API (first touch wins, same as the ad id).
+        $clickId = is_array($message['referral'] ?? null) ? trim((string) ($message['referral']['ctwa_clid'] ?? '')) : '';
+        if ($clickId !== '' && array_key_exists('ctwa_clid', $conversation) && trim((string) $conversation['ctwa_clid']) === '') {
+            $convUpdate['ctwa_clid'] = mb_substr($clickId, 0, 255);
+        }
 
         // First-response target: start the clock when nobody is waiting yet; any reply clears it (MessageModel).
         $inboxRules = new InboxRules();
@@ -879,6 +884,19 @@ class Webhooks extends Controller
 
         model(ConversationModel::class)->update((int) $conversation['id'], $convUpdate);
         model(ConversationModel::class)->incrementUnread((int) $conversation['id']);
+        try {
+            $scoring = new \App\Libraries\LeadScoring();
+            $scoring->add($contactId, 'message');
+            if (isset($convUpdate['ctwa_referral'])) {
+                $scoring->add($contactId, 'ad_lead');
+            }
+            if (isset($convUpdate['ctwa_clid'])) {
+                // First message after an ad click: tell Meta a lead came in (queued, sent by capi:send).
+                (new \App\Libraries\MetaConversionsService())->queue('Lead', $contactId, 'c' . (int) $conversation['id']);
+            }
+        } catch (Throwable $e) {
+            log_message('warning', 'Lead scoring / CAPI queue failed: {msg}', ['msg' => $e->getMessage()]);
+        }
 
         $contactModel->update($contactId, [
             'last_message_at' => $now,

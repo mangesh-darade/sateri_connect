@@ -1329,6 +1329,17 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                         I confirm our contacts agreed to receive calls (consent, DND/TRAI rules). The agent will not call until this is ticked.
                                     </label>
                                 </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="voice_agent_webhook_url">Call results URL</label>
+                                    <input type="text" id="voice_agent_webhook_url" class="form-control font-monospace" readonly value="<?= esc((string) ($voiceAgent['webhook_url'] ?? ''), 'attr') ?>">
+                                    <div class="form-text">The voice agent POSTs the result of each call here (JSON: call_id, phone, status, outcome, duration_sec, summary, recording_url, called_at). Sign the raw body with HMAC SHA-256 using the secret below and send it in the X-Voice-Signature header.</div>
+                                </div>
+                                <?php if ($canEditSettings): ?>
+                                <div class="mb-3">
+                                    <label class="form-label" for="voice_agent_webhook_secret">Signing secret</label>
+                                    <input type="text" id="voice_agent_webhook_secret" class="form-control font-monospace" readonly value="<?= esc((string) ($voiceAgent['webhook_secret'] ?? ''), 'attr') ?>">
+                                </div>
+                                <?php endif; ?>
                                 <div class="d-flex flex-wrap gap-2">
                                     <?php if ($canEditSettings): ?>
                                         <button type="button" class="btn btn-wa" id="btnSaveVoiceAgent"><i class="fas fa-save me-1"></i> Save</button>

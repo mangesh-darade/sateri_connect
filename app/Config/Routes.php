@@ -28,12 +28,13 @@ $routes->group('install', static function ($routes) {
  * --------------------------------------------------------------------
  */
 $routes->match(['get', 'post'], 'login', 'Auth::login', ['filter' => 'csrf']);
+$routes->match(['get', 'post'], 'login/2fa', 'Auth::twoFactor', ['filter' => 'csrf']);
 $routes->match(['get', 'post'], 'signup', 'Auth::signup', ['filter' => ['csrf', 'rateLimit:20,600']]);
 $routes->get('verify-email/(:segment)', 'Auth::verifyEmail/$1');
 $routes->match(['get', 'post'], 'resend-verification', 'Auth::resendVerification', ['filter' => ['csrf', 'rateLimit:20,600']]);
 $routes->match(['get', 'post'], 'logout', 'Auth::logout');
-$routes->match(['get', 'post'], 'forgot-password', 'Auth::forgotPassword', ['filter' => ['csrf', 'rateLimit:20,600']]);
 $routes->post('elintom/sso', 'ElintOmSso::open', ['filter' => 'rateLimit:10,60']);
+$routes->match(['get', 'post'], 'forgot-password', 'Auth::forgotPassword', ['filter' => ['csrf', 'rateLimit:20,600']]);
 $routes->match(['get', 'post'], 'reset-password/otp', 'Auth::resetPasswordOtp', ['filter' => ['csrf', 'rateLimit:20,600']]);
 $routes->match(['get', 'post'], 'reset-password/(:segment)', 'Auth::resetPassword/$1', ['filter' => 'csrf']);
 
@@ -60,6 +61,8 @@ $routes->match(['GET', 'HEAD'], 'email-image/(:segment)', 'Media::emailImage/$1'
 $routes->get('files/(:segment)', 'PublicFiles::show/$1');
 $routes->post('webhooks/store/(:segment)', 'StoreWebhook::receive/$1');
 $routes->post('webhooks/store/(:segment)/(:segment)', 'StoreWebhook::receive/$1/$2');
+$routes->post('webhooks/voice-agent', 'VoiceAgentWebhook::receive');
+$routes->post('webhooks/voice-agent/(:segment)', 'VoiceAgentWebhook::receive/$1');
 $routes->post('webhooks/ses', 'SesWebhook::receive');
 $routes->post('webhooks/ses/(:segment)', 'SesWebhook::receive/$1');
 
@@ -479,6 +482,28 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('sequences/(:num)/enroll', 'Sequences::enroll/$1', ['filter' => 'csrf']);
     $routes->post('sequences/(:num)/delete', 'Sequences::delete/$1', ['filter' => 'csrf']);
 
+    // Two-factor login (own account)
+    $routes->get('account/2fa', 'TwoFactor::index');
+    $routes->post('account/2fa/start', 'TwoFactor::start', ['filter' => 'csrf']);
+    $routes->post('account/2fa/enable', 'TwoFactor::enable', ['filter' => 'csrf']);
+    $routes->post('account/2fa/disable', 'TwoFactor::disable', ['filter' => 'csrf']);
+
+    // Sales pipeline
+    $routes->get('pipeline', 'Pipeline::index');
+    $routes->get('pipeline/board', 'Pipeline::board');
+    $routes->post('pipeline', 'Pipeline::store', ['filter' => 'csrf']);
+    $routes->post('pipeline/(:num)', 'Pipeline::update/$1', ['filter' => 'csrf']);
+    $routes->post('pipeline/(:num)/move', 'Pipeline::move/$1', ['filter' => 'csrf']);
+    $routes->post('pipeline/(:num)/delete', 'Pipeline::delete/$1', ['filter' => 'csrf']);
+
+    // Follow-up tasks
+    $routes->get('tasks', 'Tasks::index');
+    $routes->get('tasks/data', 'Tasks::data');
+    $routes->post('tasks', 'Tasks::store', ['filter' => 'csrf']);
+    $routes->post('tasks/(:num)', 'Tasks::update/$1', ['filter' => 'csrf']);
+    $routes->post('tasks/(:num)/done', 'Tasks::done/$1', ['filter' => 'csrf']);
+    $routes->post('tasks/(:num)/delete', 'Tasks::delete/$1', ['filter' => 'csrf']);
+
     // Social scheduler
     $routes->get('social', 'Social::index');
     $routes->get('social/calendar-data', 'Social::calendarData');
@@ -507,6 +532,8 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('social/targets/(:num)/reschedule', 'Social::reschedule/$1', ['filter' => 'csrf']);
     $routes->post('social/targets/(:num)/retry', 'Social::retry/$1', ['filter' => 'csrf']);
     $routes->post('social/targets/(:num)/publish-now', 'Social::publishNow/$1', ['filter' => 'csrf']);
+    $routes->post('social/posts/(:num)/approve', 'Social::approve/$1', ['filter' => 'csrf']);
+    $routes->post('social/posts/(:num)/reject', 'Social::reject/$1', ['filter' => 'csrf']);
     $routes->post('social/targets/(:num)/delete', 'Social::delete/$1', ['filter' => 'csrf']);
     // Ads (Click-to-WhatsApp): permissions are checked inside the controller
     $routes->get('ads', 'Ads::index');
@@ -516,12 +543,14 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('ads/draft', 'Ads::saveDraft', ['filter' => 'csrf']);
     $routes->get('ads/settings', 'Ads::settings');
     $routes->post('ads/settings', 'Ads::saveSettings', ['filter' => 'csrf']);
+    $routes->post('ads/settings/capi', 'Ads::saveCapi', ['filter' => 'csrf']);
     $routes->get('ads/(:num)/summary', 'Ads::summary/$1');
     $routes->post('ads/(:num)/launch', 'Ads::launch/$1', ['filter' => 'csrf']);
     $routes->post('ads/(:num)/pause', 'Ads::pause/$1', ['filter' => 'csrf']);
     $routes->post('ads/(:num)/end', 'Ads::end/$1', ['filter' => 'csrf']);
     $routes->get('social/setup', 'SocialSetup::index');
     $routes->post('social/setup', 'SocialSetup::save', ['filter' => 'csrf']);
+    $routes->post('social/setup/approval', 'SocialSetup::saveApproval', ['filter' => 'csrf']);
     $routes->post('social/setup/check/(:segment)', 'SocialSetup::check/$1', ['filter' => 'csrf']);
     $routes->get('social/accounts', 'SocialAccounts::index');
     $routes->post('social/accounts/token', 'SocialAccounts::connectToken', ['filter' => 'csrf']);

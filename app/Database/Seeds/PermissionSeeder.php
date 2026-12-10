@@ -84,6 +84,11 @@ class PermissionSeeder extends Seeder
             // Social scheduler
             ['name' => 'View Social', 'slug' => 'social.view', 'module' => 'social', 'description' => 'View the social calendar and media library'],
             ['name' => 'Create Social Posts', 'slug' => 'social.create', 'module' => 'social', 'description' => 'Add Drive folders, schedule, reschedule and cancel social posts'],
+            ['name' => 'Approve Social Posts', 'slug' => 'social.approve', 'module' => 'social', 'description' => 'Approve or reject social posts waiting for approval'],
+            ['name' => 'View Tasks', 'slug' => 'tasks.view', 'module' => 'tasks', 'description' => 'View follow-up tasks'],
+            ['name' => 'Manage Tasks', 'slug' => 'tasks.manage', 'module' => 'tasks', 'description' => 'Add, edit, complete and delete follow-up tasks'],
+            ['name' => 'View Pipeline', 'slug' => 'pipeline.view', 'module' => 'pipeline', 'description' => 'View the sales pipeline'],
+            ['name' => 'Manage Pipeline', 'slug' => 'pipeline.manage', 'module' => 'pipeline', 'description' => 'Add, edit, move and delete deals'],
             ['name' => 'Manage Social Accounts', 'slug' => 'social.accounts', 'module' => 'social', 'description' => 'Connect and disconnect Facebook and Instagram accounts'],
             // Ads
             ['name' => 'View Ads', 'slug' => 'ads.view', 'module' => 'ads', 'description' => 'View ad campaigns and their results'],
@@ -130,6 +135,8 @@ class PermissionSeeder extends Seeder
             'settings.view',
             'queue.view', 'queue.manage',
             'social.view', 'social.create',
+            'tasks.view', 'tasks.manage',
+            'pipeline.view', 'pipeline.manage',
             'ads.view', 'ads.create',
         ];
 

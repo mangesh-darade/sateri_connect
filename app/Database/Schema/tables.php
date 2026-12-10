@@ -86,7 +86,124 @@ return array (
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
-  'activity_logs' => 
+  'deals' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'contact_id' => 'int unsigned DEFAULT NULL',
+      'title' => 'varchar(191) COLLATE utf8mb4_general_ci NOT NULL',
+      'value' => 'decimal(12,2) NOT NULL DEFAULT \'0.00\'',
+      'stage' => 'varchar(12) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'new\'',
+      'assigned_to' => 'int unsigned DEFAULT NULL',
+      'created_by' => 'int unsigned DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_deals_stage_updated' => 'KEY `idx_deals_stage_updated` (`stage`,`updated_at`)',
+      'idx_deals_contact' => 'KEY `idx_deals_contact` (`contact_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'contact_tasks' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'contact_id' => 'int unsigned DEFAULT NULL',
+      'title' => 'varchar(191) COLLATE utf8mb4_general_ci NOT NULL',
+      'due_at' => 'datetime DEFAULT NULL',
+      'assigned_to' => 'int unsigned DEFAULT NULL',
+      'status' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'open\'',
+      'done_at' => 'datetime DEFAULT NULL',
+      'created_by' => 'int unsigned DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_contact_tasks_status_due' => 'KEY `idx_contact_tasks_status_due` (`status`,`due_at`)',
+      'idx_contact_tasks_assignee' => 'KEY `idx_contact_tasks_assignee` (`assigned_to`,`status`)',
+      'idx_contact_tasks_contact' => 'KEY `idx_contact_tasks_contact` (`contact_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'voice_calls' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'call_id' => 'varchar(80) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'contact_id' => 'int unsigned DEFAULT NULL',
+      'phone' => 'varchar(30) COLLATE utf8mb4_general_ci NOT NULL',
+      'status' => 'varchar(15) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'other\'',
+      'outcome' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'other\'',
+      'duration_sec' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'summary' => 'varchar(1000) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'recording_url' => 'varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'called_at' => 'datetime NOT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'uniq_voice_calls_call' => 'UNIQUE KEY `uniq_voice_calls_call` (`call_id`)',
+      'idx_voice_calls_contact_time' => 'KEY `idx_voice_calls_contact_time` (`contact_id`,`called_at`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'lead_score_events' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'contact_id' => 'int unsigned NOT NULL',
+      'event' => 'varchar(30) COLLATE utf8mb4_general_ci NOT NULL',
+      'points' => 'smallint NOT NULL DEFAULT \'0\'',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_lead_score_contact_time' => 'KEY `idx_lead_score_contact_time` (`contact_id`,`created_at`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'capi_events' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'event_id' => 'varchar(80) COLLATE utf8mb4_general_ci NOT NULL',
+      'event_name' => 'varchar(30) COLLATE utf8mb4_general_ci NOT NULL',
+      'contact_id' => 'int unsigned DEFAULT NULL',
+      'ctwa_clid' => 'varchar(255) COLLATE utf8mb4_general_ci NOT NULL',
+      'event_time' => 'datetime NOT NULL',
+      'value' => 'decimal(12,2) DEFAULT NULL',
+      'currency' => 'varchar(3) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'status' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'pending\'',
+      'attempts' => 'tinyint unsigned NOT NULL DEFAULT \'0\'',
+      'next_attempt_at' => 'datetime DEFAULT NULL',
+      'last_error' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'sent_at' => 'datetime DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'uniq_capi_events_event' => 'UNIQUE KEY `uniq_capi_events_event` (`event_id`)',
+      'idx_capi_events_due' => 'KEY `idx_capi_events_due` (`status`,`next_attempt_at`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'activity_logs' =>
   array (
     'columns' => 
     array (
@@ -381,6 +498,8 @@ return array (
       'wa_opt_in' => 'tinyint(1) NOT NULL DEFAULT \'0\'',
       'wa_opted_out_at' => 'datetime DEFAULT NULL',
       'wa_suppressed_until' => 'datetime DEFAULT NULL',
+      'lead_score' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'lead_scored_at' => 'datetime DEFAULT NULL',
     ),
     'indexes' => 
     array (
@@ -415,6 +534,7 @@ return array (
       'frt_due_at' => 'datetime DEFAULT NULL',
       'intervened_at' => 'datetime DEFAULT NULL',
       'ctwa_referral' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'ctwa_clid' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
     ),
@@ -1263,6 +1383,10 @@ return array (
       'status' => 'enum(\'active\',\'inactive\') COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'active\'',
       'last_login' => 'datetime DEFAULT NULL',
       'remember_token' => 'varchar(100) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'totp_secret' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'totp_enabled_at' => 'datetime DEFAULT NULL',
+      'totp_recovery' => 'text COLLATE utf8mb4_general_ci',
+      'totp_last_step' => 'int unsigned NOT NULL DEFAULT \'0\'',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
       'deleted_at' => 'datetime DEFAULT NULL',
@@ -1512,10 +1636,12 @@ return array (
       'status' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'draft\'',
       'created_by' => 'int unsigned DEFAULT NULL',
       'approved_by' => 'int unsigned DEFAULT NULL',
+      'approved_at' => 'datetime DEFAULT NULL',
+      'rejected_reason' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
     ),
-    'indexes' => 
+    'indexes' =>
     array (
       'PRIMARY' => 'PRIMARY KEY (`id`)',
       'idx_social_posts_status' => 'KEY `idx_social_posts_status` (`status`)',
@@ -1549,6 +1675,29 @@ return array (
       'idx_social_targets_due' => 'KEY `idx_social_targets_due` (`status`,`scheduled_at`)',
       'idx_social_targets_post' => 'KEY `idx_social_targets_post` (`post_id`)',
       'uniq_social_targets_post_account' => 'UNIQUE KEY `uniq_social_targets_post_account` (`post_id`,`account_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'social_post_metrics' => 
+  array (
+    'columns' => 
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'target_id' => 'int unsigned NOT NULL',
+      'captured_at' => 'datetime NOT NULL',
+      'views' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'likes' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'comments' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'shares' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'reach' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' => 
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_social_metrics_target_time' => 'KEY `idx_social_metrics_target_time` (`target_id`,`captured_at`)',
+      'idx_social_metrics_captured' => 'KEY `idx_social_metrics_captured` (`captured_at`)',
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
