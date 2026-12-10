@@ -126,7 +126,7 @@
 .pfn-section h3 { margin: 0; font-family: var(--pf-display); font-size: 0.98rem; font-weight: 800; letter-spacing: -0.015em; }
 .pfn-section h3 small { margin-left: 0.4rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: var(--pf-paper); color: var(--pf-muted); font-size: 0.64rem; font-weight: 700; vertical-align: middle; }
 .pfn-section p { margin: 0.1rem 0 0; color: var(--pf-muted); font-size: 0.78rem; }
-.pfn-ico { display: inline-grid; place-items: center; flex: none; width: 2.3rem; height: 2.3rem; border-radius: 10px; background: rgba(225, 29, 72, 0.08); color: var(--pf-teal-deep); font-size: 0.95rem; }
+.pfn-ico { display: inline-grid; place-items: center; flex: none; width: 2.3rem; height: 2.3rem; border-radius: 10px; background: rgba(26, 95, 102, 0.08); color: var(--pf-teal-deep); font-size: 0.95rem; }
 .pfn-adv summary { cursor: pointer; list-style: none; margin-bottom: 0; }
 .pfn-adv summary::-webkit-details-marker { display: none; }
 .pfn-adv[open] summary { margin-bottom: 1rem; }

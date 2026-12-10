@@ -12,7 +12,7 @@ $money   = static fn (float $n, int $dp = 2): string => \App\Libraries\Currency:
 $native  = static fn (float $n, string $c, int $dp = 2): string => \App\Libraries\WhatsAppCountries::symbolOf($c) . number_format($n, $dp);
 $typeLabel = ['credit' => 'Recharge', 'debit' => 'Debit', 'refund' => 'Refund'];
 $typeClass = ['credit' => 'is-credit', 'debit' => 'is-debit', 'refund' => 'is-refund'];
-$catColor  = ['marketing' => '#e11d48', 'utility' => '#0e7490', 'authentication' => '#7c3aed', 'service' => '#16a34a'];
+$catColor  = ['marketing' => '#1a5f66', 'utility' => '#0e7490', 'authentication' => '#7c3aed', 'service' => '#16a34a'];
 
 // Quick date ranges keep the other filters.
 $keep = array_filter(['tenant' => $f['tenant'], 'type' => $f['type'], 'category' => $f['category'], 'country' => $f['country']], static fn (string $v): bool => $v !== '');
@@ -268,7 +268,7 @@ sort($window);
     var base = <?= json_encode(site_url('platform/wallet-report')) ?>;
     var typeLabel = { credit: 'Recharge', debit: 'Debit', refund: 'Refund' };
     var typeClass = { credit: 'is-credit', debit: 'is-debit', refund: 'is-refund' };
-    var catColor = { marketing: '#e11d48', utility: '#0e7490', authentication: '#7c3aed', service: '#16a34a' };
+    var catColor = { marketing: '#1a5f66', utility: '#0e7490', authentication: '#7c3aed', service: '#16a34a' };
     var muted = '<span class="pfw-muted">&mdash;</span>';
     function url(path) {
         var keep = qs.split('&').filter(function (p) { return p && !/^(page|per|sort|dir|csort|cdir)=/.test(p); }).join('&');

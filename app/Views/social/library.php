@@ -9,14 +9,14 @@
     .soc-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .soc-thumb-fallback { color: rgba(255, 255, 255, .35); font-size: 1.8rem; }
     .soc-play { position: absolute; inset: 0; margin: auto; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: rgba(0, 0, 0, .55); color: #fff; display: flex; align-items: center; justify-content: center; font-size: .9rem; transition: transform .15s ease, background .15s ease; }
-    .soc-thumb:hover .soc-play { transform: scale(1.1); background: rgba(225, 29, 72, .9); }
+    .soc-thumb:hover .soc-play { transform: scale(1.1); background: rgba(26, 95, 102, .9); }
     .soc-dur { position: absolute; right: .4rem; bottom: .4rem; background: rgba(0, 0, 0, .7); color: #fff; font-size: .7rem; padding: .1rem .35rem; border-radius: .3rem; }
     .soc-used { position: absolute; left: .4rem; bottom: .4rem; }
     .soc-pick { position: absolute; left: .45rem; top: .45rem; background: rgba(255, 255, 255, .92); border-radius: .35rem; padding: .15rem .3rem; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); }
     .soc-pick input { margin: 0; cursor: pointer; }
     .soc-meta { padding: .55rem .65rem .65rem; }
     .soc-name { font-size: .8125rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .soc-card.is-selected { border-color: var(--brand-500); box-shadow: 0 0 0 2px rgba(225, 29, 72, .25); }
+    .soc-card.is-selected { border-color: var(--brand-500); box-shadow: 0 0 0 2px rgba(26, 95, 102, .25); }
     .soc-row-file { display: inline-flex; align-items: center; gap: .6rem; color: inherit; }
     .soc-mini { position: relative; width: 52px; height: 34px; border-radius: .35rem; background: #0f172a; color: rgba(255, 255, 255, .4); display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: 0 0 auto; }
     .soc-mini img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

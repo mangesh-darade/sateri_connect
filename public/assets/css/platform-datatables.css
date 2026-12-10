@@ -6,7 +6,7 @@
 .platform-content .dataTables_filter input { font-size: 0.86rem; margin: 0; width: 18rem; max-width: 100%; height: 2.4rem; border: 1px solid #d4dcd6; border-radius: 8px; padding: 0 0.75rem; font-family: var(--pf-font); }
 .platform-content .dataTables_length label { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; }
 .platform-content .dataTables_length select { height: 2.4rem; border: 1px solid #d4dcd6; border-radius: 8px; padding: 0 0.5rem; margin-left: 0.3rem; background: #fff; }
-.platform-content .dataTables_filter input:focus, .platform-content .dataTables_length select:focus { outline: none; border-color: var(--pf-teal); box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12); }
+.platform-content .dataTables_filter input:focus, .platform-content .dataTables_length select:focus { outline: none; border-color: var(--pf-teal); box-shadow: 0 0 0 3px rgba(26, 95, 102, 0.12); }
 .platform-content table.dataTable { border-collapse: collapse !important; clear: both; margin: 0 !important; width: 100%; }
 .platform-content table.dataTable thead th { font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pf-muted); font-weight: 800; padding: 0.55rem 0.75rem; background: var(--pf-paper-2); border-bottom: 1px solid var(--pf-line); }
 .platform-content table.dataTable thead .sorting, .platform-content table.dataTable thead .sorting_asc, .platform-content table.dataTable thead .sorting_desc { padding-right: 1.6rem; }

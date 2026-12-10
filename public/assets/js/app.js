@@ -354,7 +354,7 @@
             text: options.text || 'This action cannot be undone.',
             icon: options.icon || 'warning',
             showCancelButton: true,
-            confirmButtonColor: '#e11d48',
+            confirmButtonColor: '#1a5f66',
             cancelButtonColor: '#6c757d',
             confirmButtonText: options.confirmText || 'Yes, continue',
             cancelButtonText: options.cancelText || 'Cancel'
@@ -370,7 +370,7 @@
             input: options.inputType || 'text',
             inputValue: options.value || '',
             showCancelButton: true,
-            confirmButtonColor: '#e11d48',
+            confirmButtonColor: '#1a5f66',
             cancelButtonColor: '#6c757d',
             confirmButtonText: options.confirmText || 'OK',
             cancelButtonText: options.cancelText || 'Cancel'
@@ -554,7 +554,7 @@
             body: n.display_body || n.message || '',
             link: n.link || '#',
             initials: n.avatar_initials || 'N',
-            color: n.avatar_color || '#e11d48',
+            color: n.avatar_color || '#1a5f66',
             created: n.created_at || '',
             type: (n.type || 'info').toLowerCase()
         };

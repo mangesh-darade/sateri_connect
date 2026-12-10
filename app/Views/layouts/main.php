@@ -144,7 +144,7 @@
                             $nPhone = (string) ($note['display_subtitle'] ?? $note['contact_phone'] ?? '');
                             $nBody  = (string) ($note['display_body'] ?? $note['message'] ?? '');
                             $nInit  = (string) ($note['avatar_initials'] ?? 'N');
-                            $nColor = (string) ($note['avatar_color'] ?? '#e11d48');
+                            $nColor = (string) ($note['avatar_color'] ?? '#1a5f66');
                             ?>
                             <a href="<?= esc($note['link'] ?? '#') ?>" class="notif-item nav-notif-item" data-id="<?= (int) ($note['id'] ?? 0) ?>">
                                 <span class="notif-avatar" style="background:<?= esc($nColor) ?>"><?= esc($nInit) ?></span>
@@ -290,6 +290,7 @@
                     </li>
                     <?php endif; ?>
                     <li class="user-footer">
+                        <a href="<?= site_url('account/2fa') ?>" class="btn btn-outline-secondary btn-sm w-100 mb-2"><i class="fas fa-shield-halved me-1"></i> Two-Factor Login</a>
                         <?php // Settings stays in the sidebar; the profile menu only signs out. ?>
                         <form action="<?= site_url('logout') ?>" method="post" class="d-block w-100">
                             <?= csrf_field() ?>

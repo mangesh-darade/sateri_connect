@@ -33,7 +33,7 @@ $m   = static fn ($n): string => number_format((float) $n, 2);
     .paid { display: inline-block; margin-top: 18px; padding: 4px 12px; border: 2px solid #16a34a; color: #16a34a; font-weight: 700; border-radius: 6px; letter-spacing: 0.08em; }
     .foot { margin-top: 28px; font-size: 12px; color: #667085; }
     .actions { max-width: 760px; margin: 0 auto 16px; text-align: right; }
-    .actions button { padding: 8px 16px; border: 0; border-radius: 8px; background: #e11d48; color: #fff; font-weight: 700; cursor: pointer; }
+    .actions button { padding: 8px 16px; border: 0; border-radius: 8px; background: #1a5f66; color: #fff; font-weight: 700; cursor: pointer; }
     @media print { .actions { display: none; } body { padding: 0; } }
 </style>
 </head>

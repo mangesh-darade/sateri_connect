@@ -9,8 +9,8 @@
     --pf-card: #ffffff;
     --pf-line: rgba(21, 32, 41, 0.09);
     --pf-muted: #667480;
-    --pf-teal: #e11d48;
-    --pf-teal-deep: #be123c;
+    --pf-teal: #1a5f66;
+    --pf-teal-deep: #144a50;
     --pf-coral: #c45c12;
     --pf-ok: #1b7f5a;
     --pf-warn: #a56a00;
@@ -67,7 +67,7 @@ body.platform-body {
     font-weight: 800;
     font-size: 1.05rem;
     color: #fff;
-    background: #e11d48;
+    background: #1a5f66;
     flex: 0 0 auto;
 }
 .platform-sidebar-name {
@@ -121,8 +121,8 @@ body.platform-body {
     color: #fff;
 }
 .platform-side-link.is-active {
-    background: rgba(225, 29, 72, 0.35);
-    color: #ffe4e6;
+    background: rgba(26, 95, 102, 0.35);
+    color: #d3e3e4;
 }
 .platform-side-link.is-danger { color: #f0b4ac; }
 button.platform-side-link {
@@ -198,7 +198,7 @@ button.platform-side-link {
 .platform-main {
     min-width: 0;
     background:
-        radial-gradient(640px 260px at 0% 0%, rgba(225, 29, 72, 0.06), transparent 55%),
+        radial-gradient(640px 260px at 0% 0%, rgba(26, 95, 102, 0.06), transparent 55%),
         var(--pf-paper);
 }
 
@@ -306,7 +306,7 @@ button.platform-side-link {
     background: var(--pf-teal);
 }
 .platform-kpi:nth-child(4)::before { background: var(--pf-coral); }
-.platform-kpi:nth-child(6)::before { background: #fb7185; }
+.platform-kpi:nth-child(6)::before { background: #4f9ba3; }
 .platform-kpi-label {
     font-size: 0.66rem;
     font-weight: 750;
@@ -465,7 +465,7 @@ button.platform-side-link {
 .btn-pf:hover { background: #f2f5f1; }
 .btn-pf-primary {
     background: var(--pf-teal);
-    color: #fff1f2;
+    color: #e6f0f1;
     border-color: transparent;
 }
 .btn-pf-primary:hover { background: var(--pf-teal-deep); color: #fff; }
@@ -527,7 +527,7 @@ button.platform-side-link {
 .platform-input:focus {
     outline: none;
     border-color: var(--pf-teal);
-    box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12);
+    box-shadow: 0 0 0 3px rgba(26, 95, 102, 0.12);
 }
 .platform-help {
     font-size: 0.74rem;
@@ -584,7 +584,7 @@ button.platform-side-link {
 .platform-tab.is-active {
     color: #fff;
     background: var(--pf-teal);
-    box-shadow: 0 4px 12px rgba(225, 29, 72, 0.22);
+    box-shadow: 0 4px 12px rgba(26, 95, 102, 0.22);
 }
 .platform-tab.is-active i { opacity: 1; }
 .platform-tab-dot {
@@ -668,7 +668,7 @@ button.platform-side-link {
     min-width: 0;
     max-height: 100%;
     border-radius: 4px 4px 1px 1px;
-    background: linear-gradient(180deg, #fb7185, var(--pf-teal-deep));
+    background: linear-gradient(180deg, #4f9ba3, var(--pf-teal-deep));
 }
 .platform-bar-label {
     display: flex;
@@ -1036,7 +1036,7 @@ tr.platform-usage-detail > td { background: #f7f8f6; padding: 0.75rem 0.85rem; }
 .pfc-search { position: relative; flex: 1 1 240px; max-width: 340px; }
 .pfc-search i { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--pf-muted); font-size: 0.78rem; pointer-events: none; }
 .pfc-search input { width: 100%; padding: 0.5rem 0.75rem 0.5rem 2.1rem; border: 1px solid var(--pf-line); border-radius: 10px; background: #fff; font: inherit; font-size: 0.84rem; }
-.pfc-search input:focus { outline: 2px solid rgba(225, 29, 72, 0.25); border-color: var(--pf-teal); }
+.pfc-search input:focus { outline: 2px solid rgba(26, 95, 102, 0.25); border-color: var(--pf-teal); }
 .pfc-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .pfc-chip { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--pf-line); background: #fff; color: var(--pf-ink-soft); border-radius: 999px; padding: 0.3rem 0.75rem; font: inherit; font-size: 0.78rem; font-weight: 650; cursor: pointer; }
 .pfc-chip b { font-size: 0.7rem; padding: 0.02rem 0.4rem; border-radius: 999px; background: #eef1ed; color: var(--pf-muted); font-weight: 750; }
@@ -1119,7 +1119,7 @@ tr.platform-usage-detail > td { background: #f7f8f6; padding: 0.75rem 0.85rem; }
 .pfw-stat em { display: block; margin-top: 0; font-style: normal; font-size: 0.66rem; color: var(--pf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pfw-stat.is-main { background: linear-gradient(135deg, #1a2730, #121c22); border-color: transparent; color: #fff; }
 .pfw-stat.is-main span, .pfw-stat.is-main em { color: rgba(255, 255, 255, 0.65); }
-.pfw-stat.is-main span i { color: #fda4af; }
+.pfw-stat.is-main span i { color: #9cc5c9; }
 .pfw-stat.is-main strong { font-size: 1.3rem; }
 
 .pfw-sub { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-top: 0.55rem; padding: 0 0.1rem; font-size: 0.74rem; color: var(--pf-muted); }
@@ -1144,7 +1144,7 @@ tr.platform-usage-detail > td { background: #f7f8f6; padding: 0.75rem 0.85rem; }
 .pfw-bars strong { font-variant-numeric: tabular-nums; }
 .pfw-bars li > small { font-size: 0.7rem; color: var(--pf-muted); }
 .pfw-bar { height: 0.45rem; border-radius: 999px; background: #eef1ed; overflow: hidden; margin: 0.25rem 0; }
-.pfw-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #e11d48, #fb7185); }
+.pfw-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #1a5f66, #4f9ba3); }
 
 .pfw-table th.num, .pfw-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pfw-table th { padding: 0.55rem 0.6rem; background: var(--pf-paper-2); }
@@ -1341,7 +1341,7 @@ th.num .pfw-sort { justify-content: flex-end; }
 .pfc-filter { display: flex; flex-direction: column; gap: 0.18rem; margin: 0; }
 .pfc-filter span { font-size: 0.64rem; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase; color: var(--pf-muted); }
 .pfc-filter select { width: 100%; padding: 0.45rem 0.55rem; border: 1px solid var(--pf-line); border-radius: 9px; background: #fff; color: var(--pf-ink); font: inherit; font-size: 0.82rem; cursor: pointer; }
-.pfc-filter select:focus { outline: 2px solid rgba(225, 29, 72, 0.25); border-color: var(--pf-teal); }
+.pfc-filter select:focus { outline: 2px solid rgba(26, 95, 102, 0.25); border-color: var(--pf-teal); }
 .pfc-filter.is-on select { border-color: var(--pf-teal); background: #fff5f7; font-weight: 700; }
 .pfc-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.15rem 0 0.8rem; }
 .pfc-tags-label { font-size: 0.74rem; color: var(--pf-muted); font-weight: 650; }

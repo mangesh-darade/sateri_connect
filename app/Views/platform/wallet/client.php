@@ -368,7 +368,7 @@ document.querySelectorAll('.pfw-chips [data-amount]').forEach(function (b) {
 .pfw-head { display: flex; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
 .pfw-head h3 { margin: 0; font-family: var(--pf-display); font-size: 0.98rem; font-weight: 800; letter-spacing: -0.015em; }
 .pfw-head p { margin: 0.1rem 0 0; color: var(--pf-muted); font-size: 0.78rem; }
-.pfw-ico { display: inline-grid; place-items: center; flex: none; width: 2.3rem; height: 2.3rem; border-radius: 10px; background: rgba(225, 29, 72, 0.08); color: var(--pf-teal-deep); }
+.pfw-ico { display: inline-grid; place-items: center; flex: none; width: 2.3rem; height: 2.3rem; border-radius: 10px; background: rgba(26, 95, 102, 0.08); color: var(--pf-teal-deep); }
 .pfw-form { display: grid; gap: 0.85rem; }
 .pfw-card .platform-input { height: 2.4rem; padding: 0.45rem 0.7rem; }
 .pfw-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; gap: 3px; background: var(--pf-paper); border-radius: 10px; }
@@ -457,7 +457,7 @@ document.querySelectorAll('.pfw-chips [data-amount]').forEach(function (b) {
 .pfw-card .dataTables_wrapper .dataTables_filter { float: left; margin-bottom: 0.7rem; }
 .pfw-card .dataTables_wrapper .dataTables_length { float: right; margin-bottom: 0.7rem; }
 .pfw-card .dataTables_filter input { font-size: 0.86rem; margin: 0; width: 18rem; max-width: 100%; height: 2.4rem; border: 1px solid #d4dcd6; border-radius: 8px; padding: 0 0.75rem; font-family: var(--pf-font); }
-.pfw-card .dataTables_filter input:focus, .pfw-card .dataTables_length select:focus { outline: none; border-color: var(--pf-teal); box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.12); }
+.pfw-card .dataTables_filter input:focus, .pfw-card .dataTables_length select:focus { outline: none; border-color: var(--pf-teal); box-shadow: 0 0 0 3px rgba(26, 95, 102, 0.12); }
 .pfw-card .dataTables_length select { height: 2.4rem; border: 1px solid #d4dcd6; border-radius: 8px; padding: 0 0.5rem; margin-left: 0.3rem; background: #fff; }
 .pfw-card .dataTables_filter label { font-size: 0; }
 .pfw-card .dataTables_length label { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0; }
@@ -487,7 +487,7 @@ document.querySelectorAll('.pfw-chips [data-amount]').forEach(function (b) {
 .pfw-switch-knob { position: absolute; top: 3px; left: 3px; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(21, 32, 41, 0.3); transition: transform 0.18s; }
 .pfw-switch[aria-checked="true"] { background: var(--pf-ok); }
 .pfw-switch[aria-checked="true"] .pfw-switch-knob { transform: translateX(1.5rem); }
-.pfw-switch:focus-visible { outline: 3px solid rgba(225, 29, 72, 0.3); outline-offset: 2px; }
+.pfw-switch:focus-visible { outline: 3px solid rgba(26, 95, 102, 0.3); outline-offset: 2px; }
 .pfw-switch:hover { filter: brightness(0.96); }
 .pfw-power.is-on { border-color: rgba(27, 127, 90, 0.35); background: linear-gradient(180deg, #f3fbf7, #fff 65%); }
 .pfw-power.is-off { background: linear-gradient(180deg, #f7f8f7, #fff 65%); }
