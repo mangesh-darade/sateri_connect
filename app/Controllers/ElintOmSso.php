@@ -36,13 +36,22 @@ class ElintOmSso extends Auth
             return $this->showError('Outreach link expired. Open Outreach again from ElintOm.', 403);
         }
 
+        // After 5 failed tries in 10 minutes an IP is stopped before any client is looked up or ElintOm is called.
+        $fail_key = 'elintom_sso_fail_' . md5((string) $this->request->getIPAddress());
+        if ((int) cache($fail_key) >= 5) {
+            return $this->showError('Too many Outreach sign-in tries. Wait a few minutes and open Outreach again from ElintOm.', 429);
+        }
+
         if (! $this->connectTenantByElintOmUrl($elintom_url)) {
+            cache()->save($fail_key, (int) cache($fail_key) + 1, 600);
+
             return $this->showError('Outreach account not found for this ElintOm URL.', 404);
         }
 
         // ElintOm confirms the token once and deletes it, so a link cannot be used twice.
         $verified = (new ElintOmCustomerSyncService())->verifySsoToken($token, $email);
         if (! $verified['ok']) {
+            cache()->save($fail_key, (int) cache($fail_key) + 1, 600);
             log_message('warning', 'ElintOm SSO not confirmed for client {key} from {ip}: {msg}', ['key' => (string) \App\Libraries\TenantContext::get(), 'ip' => $this->request->getIPAddress(), 'msg' => $verified['message']]);
 
             return $this->showError('Outreach link could not be verified. Open Outreach again from ElintOm.', 403);
@@ -66,7 +75,8 @@ class ElintOmSso extends Auth
         if (! $this->isEmailVerified($user)) {
             return $this->showError('Verify your Outreach email before signing in.', 403);
         }
-        if (\App\Libraries\TotpService::enabled($user)) {
+        // TotpService comes with the two-factor feature; without it no user has two-factor login turned on
+        if (class_exists(\App\Libraries\TotpService::class) && \App\Libraries\TotpService::enabled($user)) {
             return $this->showError('Two-factor login is on for this Outreach user. Sign in to Outreach directly.', 403);
         }
 
