@@ -533,8 +533,8 @@ class ElintOmCustomerSyncService
                 'email'      => $email,
             ]),
             CURLOPT_HTTPHEADER     => ['Content-Type: application/x-www-form-urlencoded', 'Accept: application/json'],
-            CURLOPT_TIMEOUT        => 15,
-            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT        => 6,
+            CURLOPT_CONNECTTIMEOUT => 4,
         ]);
         $raw   = curl_exec($ch);
         $errno = curl_errno($ch);
