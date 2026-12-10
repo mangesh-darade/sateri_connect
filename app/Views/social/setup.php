@@ -246,6 +246,20 @@ $pill       = static fn (bool $ok, string $yes = 'Ready', string $no = 'Not set'
     </div>
 </div>
 
+<div class="card mb-3 soc-setup-card" id="soc-approval">
+    <div class="card-header d-flex align-items-center gap-2">
+        <span class="soc-brand"><i class="fas fa-user-check"></i></span>
+        <h2 class="card-title mb-0 me-auto">Post approval</h2>
+    </div>
+    <div class="card-body py-3">
+        <p class="small text-muted mb-3">When this is on, posts scheduled by people without the Approve Social Posts permission wait on the calendar until an approver accepts them. Nothing is published before that.</p>
+        <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="socRequireApproval"<?= $requireApproval ? ' checked' : '' ?>>
+            <label class="form-check-label" for="socRequireApproval">Require approval before posting</label>
+        </div>
+    </div>
+</div>
+
 <div class="card mb-3 soc-setup-card" id="soc-ai" data-soc-panel="soc-ai">
     <div class="card-header d-flex align-items-center gap-2">
         <span class="soc-brand"><i class="fas fa-wand-magic-sparkles"></i></span>

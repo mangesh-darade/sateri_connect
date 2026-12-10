@@ -42,6 +42,7 @@ class SocialSetup extends BaseController
             'redirectBase' => site_url('social/accounts/callback'),
             'serviceEmail' => $drive->serviceAccountEmail(),
             'lastPublish'  => $last,
+            'requireApproval' => (string) (new SettingsService())->get('social_require_approval', '0') === '1',
             'aiReady'      => (new \App\Libraries\SocialAiClient())->isConfigured(),
             'aiProvider'   => (new \App\Libraries\SocialAiClient())->provider(),
             'cronOk'       => $last !== '' && strtotime($last) > time() - 300,
@@ -138,5 +139,20 @@ class SocialSetup extends BaseController
         }
 
         return $this->jsonResponse(false, null, 'Unknown check.', [], 404);
+    }
+
+    // ===== Social > Approval (09 Dec 2026): new functions are added here, at the end of the class =====
+
+    public function saveApproval(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('social.accounts')) {
+            return $denied;
+        }
+
+        $on = (string) $this->request->getPost('require_approval') === '1' ? '1' : '0';
+        (new SettingsService())->set('social_require_approval', $on, 'social');
+        log_activity('social_approval_setting', 'social', 'Social post approval turned ' . ($on === '1' ? 'on' : 'off'), ['require_approval' => $on]);
+
+        return $this->jsonResponse(true, ['require_approval' => $on], 'Saved.');
     }
 }

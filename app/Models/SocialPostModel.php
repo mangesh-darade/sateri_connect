@@ -26,6 +26,8 @@ class SocialPostModel extends Model
         'status',
         'created_by',
         'approved_by',
+        'approved_at',
+        'rejected_reason',
     ];
 
     protected $useTimestamps = true;

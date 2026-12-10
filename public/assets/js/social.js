@@ -474,11 +474,12 @@
     var $root = $('[data-social-calendar]');
     if ($root.length) {
         var canEdit = String($root.data('can-edit')) === '1';
+        var canApprove = String($root.data('can-approve')) === '1';
         var cur = new Date(); cur.setDate(1);
         var events = {};
         var active = null;
         var modal = new bootstrap.Modal(document.getElementById('socEventModal'));
-        var labels = { scheduled: 'Scheduled', publishing: 'Publishing', published: 'Published', failed: 'Failed', skipped: 'Cancelled' };
+        var labels = { pending_approval: 'Waiting for approval', scheduled: 'Scheduled', publishing: 'Publishing', published: 'Published', failed: 'Failed', skipped: 'Cancelled' };
         var loading = false;
         var lastStatus = {};
 
@@ -553,6 +554,12 @@
             $('#socEvWhen').text(ev.scheduled_at);
             $('#socEvErr, #socEvErrLabel').toggleClass('d-none', !ev.last_error);
             $('#socEvErr').text(ev.last_error || '');
+            var m = ev.metrics;
+            $('#socEvMetrics').toggleClass('d-none', !m);
+            if (m) {
+                $('#socEvMViews').text(m.views || '-'); $('#socEvMLikes').text(m.likes); $('#socEvMComments').text(m.comments);
+                $('#socEvMShares').text(m.shares); $('#socEvMReach').text(m.reach || '-'); $('#socEvMAt').text(m.at);
+            }
             $('#socEvLink').toggleClass('d-none', !ev.external_url).attr('href', ev.external_url || '#');
             var editable = canEdit && (ev.status === 'scheduled' || ev.status === 'failed' || ev.status === 'skipped');
             $('#socEvEdit, #socEvSave').toggleClass('d-none', !editable);
@@ -560,6 +567,8 @@
             $('#socEvCancel').toggleClass('d-none', !(canEdit && (ev.status === 'scheduled' || ev.status === 'failed')));
             $('#socEvRetry').toggleClass('d-none', !(canEdit && ev.status === 'failed'));
             $('#socEvPublishNow').toggleClass('d-none', !(canEdit && (ev.status === 'scheduled' || ev.status === 'failed')));
+            $('#socEvApprove, #socEvReject').toggleClass('d-none', !(canApprove && ev.status === 'pending_approval'));
+            if (ev.status !== 'pending_approval') { $('#socEvRejectBox').addClass('d-none'); $('#socEvRejectReason').val(''); }
             // Delete: any post that is not being published right now. "Everywhere" also removes it on YouTube / Facebook.
             var remote = canEdit && ev.status === 'published' && (ev.platform === 'youtube' || ev.platform === 'facebook');
             $('#socEvDelete').toggleClass('d-none', !(canEdit && ev.status !== 'publishing'));
@@ -570,6 +579,8 @@
             var ev = findEvent($(this).data('id'));
             if (!ev) { return; }
             active = ev;
+            $('#socEvRejectBox').addClass('d-none');
+            $('#socEvRejectReason').val('');
             fillModal(ev);
             modal.show();
         });
@@ -586,6 +597,18 @@
         $('#socEvDeleteRemote').on('click', function () {
             var $b = $(this);
             confirmThen('This deletes the live post from ' + (active ? active.platform : 'the platform') + ' and removes it from the calendar. It cannot be undone.', function () { act('delete', { remote: 1 }, $b); });
+        });
+        function actPost(path, data, $b) {
+            if (!active) { return; }
+            post('/social/posts/' + active.post_id + '/' + path, data, $b, function () { modal.hide(); render(); });
+        }
+        $('#socEvApprove').on('click', function () { var $b = $(this); confirmThen('Approve this post? It will be published at the scheduled time.', function () { actPost('approve', {}, $b); }); });
+        $('#socEvReject').on('click', function () {
+            var $b = $(this);
+            var text = $.trim($('#socEvRejectReason').val());
+            if (!$('#socEvRejectBox').is(':visible')) { $('#socEvRejectBox').removeClass('d-none'); $('#socEvRejectReason').trigger('focus'); return; }
+            if (!text) { APP.toast('Write the reason for rejecting.', 'error'); return; }
+            actPost('reject', { reason: text }, $b);
         });
         $('#socEvRetry').on('click', function () { act('retry', {}, $(this)); });
         $('#socEvPublishNow').on('click', function () { act('publish-now', {}, $(this)); });
@@ -644,4 +667,10 @@
         $('#socCalToday').on('click', function () { cur = new Date(); cur.setDate(1); render(); });
         render();
     }
+
+    // ===== Social > Approval (09 Dec 2026): new functions are added here, at the end of the file =====
+    $(document).on('change', '#socRequireApproval', function () {
+        var $c = $(this);
+        post('/social/setup/approval', { require_approval: $c.is(':checked') ? 1 : 0 }, $c, null);
+    });
 })(jQuery);

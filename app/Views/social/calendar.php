@@ -21,17 +21,19 @@
     .soc-chip.st-published { background: #198754; }
     .soc-chip.st-failed { background: #dc3545; }
     .soc-chip.st-skipped { background: #6c757d; }
+    .soc-chip.st-pending_approval { background: #ffc107; color: #212529; }
     @media (max-width: 767px) { .soc-cal .soc-day { min-height: 64px; } .soc-chip { font-size: 10px; } }
 </style>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<div class="page-list" data-social-calendar data-can-edit="<?= function_exists('can') && can('social.create') ? '1' : '0' ?>">
+<div class="page-list" data-social-calendar data-can-edit="<?= function_exists('can') && can('social.create') ? '1' : '0' ?>" data-can-approve="<?= function_exists('can') && can('social.approve') ? '1' : '0' ?>">
     <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h2 class="card-title mb-0 me-auto" id="socCalTitle">Calendar</h2>
             <div class="d-flex flex-wrap gap-2 small align-items-center me-2">
                 <span><span class="badge st-scheduled" style="background:#0d6efd">&nbsp;</span> Scheduled</span>
+                <span><span class="badge" style="background:#ffc107">&nbsp;</span> Waiting for approval</span>
                 <span><span class="badge" style="background:#198754">&nbsp;</span> Published</span>
                 <span><span class="badge" style="background:#dc3545">&nbsp;</span> Failed</span>
                 <span><span class="badge" style="background:#6c757d">&nbsp;</span> Cancelled</span>
@@ -63,7 +65,19 @@
                     <dt class="col-4">When</dt><dd class="col-8" id="socEvWhen"></dd>
                     <dt class="col-4 d-none" id="socEvErrLabel">Error</dt><dd class="col-8 text-danger d-none" id="socEvErr"></dd>
                 </dl>
+                <dl class="row small mt-2 mb-0 d-none" id="socEvMetrics">
+                    <dt class="col-4">Views</dt><dd class="col-8" id="socEvMViews"></dd>
+                    <dt class="col-4">Likes</dt><dd class="col-8" id="socEvMLikes"></dd>
+                    <dt class="col-4">Comments</dt><dd class="col-8" id="socEvMComments"></dd>
+                    <dt class="col-4">Shares</dt><dd class="col-8" id="socEvMShares"></dd>
+                    <dt class="col-4">Reach</dt><dd class="col-8" id="socEvMReach"></dd>
+                    <dt class="col-4">Updated</dt><dd class="col-8 text-muted" id="socEvMAt"></dd>
+                </dl>
                 <a href="#" target="_blank" rel="noopener" class="small d-none" id="socEvLink">Open published post</a>
+                <div class="mt-3 d-none" id="socEvRejectBox">
+                    <label class="form-label small mb-1" for="socEvRejectReason">Reason for rejecting <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control form-control-sm" id="socEvRejectReason" maxlength="255" placeholder="Tell the creator what to change">
+                </div>
                 <div class="mt-3 d-none" id="socEvEdit">
                     <label class="form-label small mb-1" for="socEvWhenInput">Reschedule to</label>
                     <input type="datetime-local" class="form-control form-control-sm" id="socEvWhenInput">
@@ -72,6 +86,8 @@
             <div class="modal-footer">
                 <button class="btn btn-outline-danger btn-sm d-none" id="socEvCancel">Cancel post</button>
                 <button class="btn btn-outline-secondary btn-sm d-none" id="socEvRetry">Retry now</button>
+                <button class="btn btn-outline-danger btn-sm d-none" id="socEvReject">Reject</button>
+                <button class="btn btn-wa btn-sm d-none" id="socEvApprove">Approve</button>
                 <button class="btn btn-wa btn-sm d-none" id="socEvPublishNow">Publish now</button>
                 <button class="btn btn-outline-danger btn-sm d-none" id="socEvDelete">Delete from calendar</button>
                 <button class="btn btn-danger btn-sm d-none" id="socEvDeleteRemote">Delete everywhere</button>

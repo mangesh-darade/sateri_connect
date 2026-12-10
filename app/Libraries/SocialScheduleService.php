@@ -117,7 +117,7 @@ class SocialScheduleService
             }
         }
 
-        $used = $this->posts->select('asset_id')->whereIn('asset_id', $assetIds)->where('status !=', 'failed')->findColumn('asset_id') ?? [];
+        $used = $this->posts->select('asset_id')->whereIn('asset_id', $assetIds)->whereNotIn('status', ['failed', 'draft'])->findColumn('asset_id') ?? [];
         $used = array_map('intval', $used);
 
         $created = 0;
@@ -125,7 +125,8 @@ class SocialScheduleService
         $slot    = 0;
         $now     = time();
 
-        $db = db_connect();
+        $state = $this->needsApproval() ? 'pending_approval' : 'scheduled';
+        $db    = db_connect();
         $db->transStart();
         try {
             foreach ($assetIds as $aid) {
@@ -154,7 +155,7 @@ class SocialScheduleService
                     'title'      => mb_substr($own[$aid]['_title'] ?? $title, 0, 191),
                     'caption'    => str_replace('{title}', $title, $caption),
                     'hashtags'   => mb_substr($hashtags, 0, 500),
-                    'status'     => 'scheduled',
+                    'status'     => $state,
                     'created_by' => $userId,
                 ], true);
 
@@ -165,7 +166,7 @@ class SocialScheduleService
                         'account_id'   => (int) $acc['id'],
                         'caption_override' => $own[$aid][(string) ($acc['platform'] ?? '')] ?? null,
                         'scheduled_at' => $at,
-                        'status'       => 'scheduled',
+                        'status'       => $state,
                         'options'      => ($acc['platform'] ?? '') === 'whatsapp' ? $waOptions : null,
                     ]);
                 }
@@ -184,7 +185,9 @@ class SocialScheduleService
         }
         log_activity('social_bulk_scheduled', 'social', 'Scheduled ' . $created . ' social post(s)', ['posts' => $created, 'accounts' => $accountIds, 'skipped' => count($skipped)]);
 
-        return ['ok' => true, 'status' => 200, 'message' => $created . ' post(s) scheduled.' . ($skipped !== [] ? ' Skipped: ' . count($skipped) . '.' : ''), 'data' => ['created' => $created, 'skipped' => $skipped]];
+        $doneText = $state === 'pending_approval' ? ' post(s) sent for approval.' : ' post(s) scheduled.';
+
+        return ['ok' => true, 'status' => 200, 'message' => $created . $doneText . ($skipped !== [] ? ' Skipped: ' . count($skipped) . '.' : ''), 'data' => ['created' => $created, 'skipped' => $skipped]];
     }
 
     /**
@@ -223,8 +226,9 @@ class SocialScheduleService
             return $this->err(422, $wa['message']);
         }
 
-        $at = $when;
-        $db = db_connect();
+        $at    = $when;
+        $state = $this->needsApproval() ? 'pending_approval' : 'scheduled';
+        $db    = db_connect();
         $db->transStart();
         try {
             $postId = (int) $this->posts->insert([
@@ -232,7 +236,7 @@ class SocialScheduleService
                 'title'      => mb_substr(trim($caption), 0, 60),
                 'caption'    => $caption,
                 'hashtags'   => mb_substr($hashtags, 0, 500),
-                'status'     => 'scheduled',
+                'status'     => $state,
                 'created_by' => $userId,
             ], true);
             foreach ($accounts as $acc) {
@@ -240,7 +244,7 @@ class SocialScheduleService
                     'post_id'      => $postId,
                     'account_id'   => (int) $acc['id'],
                     'scheduled_at' => $at,
-                    'status'       => 'scheduled',
+                    'status'       => $state,
                     'options'      => $acc['platform'] === 'whatsapp' ? $wa['json'] : null,
                 ]);
             }
@@ -253,7 +257,7 @@ class SocialScheduleService
         }
         log_activity('social_text_scheduled', 'social', 'Scheduled a text post', ['post_id' => $postId, 'accounts' => $accountIds]);
 
-        return ['ok' => true, 'status' => 200, 'message' => 'Post scheduled.', 'data' => ['post_id' => $postId]];
+        return ['ok' => true, 'status' => 200, 'message' => $state === 'pending_approval' ? 'Post sent for approval.' : 'Post scheduled.', 'data' => ['post_id' => $postId]];
     }
 
     /**
@@ -304,7 +308,7 @@ class SocialScheduleService
     {
         $range = AppDateTime::rangeBoundsUtc($from, $to);
         $rows  = $this->targets
-            ->select('social_post_targets.id, social_post_targets.status, social_post_targets.scheduled_at, social_post_targets.external_url, social_post_targets.last_error, social_post_targets.attempts, social_post_targets.progress, social_post_targets.progress_stage, p.title, p.type, a.platform, a.name AS account_name')
+            ->select('social_post_targets.id, social_post_targets.post_id, social_post_targets.status, social_post_targets.scheduled_at, social_post_targets.external_url, social_post_targets.last_error, social_post_targets.attempts, social_post_targets.progress, social_post_targets.progress_stage, p.title, p.type, a.platform, a.name AS account_name')
             ->join('social_posts p', 'p.id = social_post_targets.post_id')
             ->join('social_accounts a', 'a.id = social_post_targets.account_id')
             ->where('social_post_targets.scheduled_at >=', $range[0])
@@ -316,6 +320,25 @@ class SocialScheduleService
         foreach ($rows as &$row) {
             // Shown in the client's timezone.
             $row['scheduled_at'] = AppDateTime::format($row['scheduled_at'], 'Y-m-d H:i:s');
+        }
+        unset($row);
+
+        // Post numbers for the published ones, one query for the whole month.
+        $publishedIds = [];
+        foreach ($rows as $row) {
+            if ($row['status'] === 'published') {
+                $publishedIds[] = (int) $row['id'];
+            }
+        }
+        $numbers = (new SocialInsightsService())->latestFor($publishedIds);
+        foreach ($rows as &$row) {
+            $found = $numbers[(int) $row['id']] ?? null;
+            if ($found !== null) {
+                $row['metrics'] = [
+                    'views' => (int) $found['views'], 'likes' => (int) $found['likes'], 'comments' => (int) $found['comments'],
+                    'shares' => (int) $found['shares'], 'reach' => (int) $found['reach'], 'at' => AppDateTime::format($found['captured_at'], 'Y-m-d H:i'),
+                ];
+            }
         }
         unset($row);
 
@@ -387,6 +410,10 @@ class SocialScheduleService
         if (! is_array($t) || ! in_array($t['status'], ['scheduled', 'failed', 'skipped'], true)) {
             return $this->err(409, 'This post can no longer be rescheduled.');
         }
+        $post = $this->posts->find((int) $t['post_id']);
+        if (is_array($post) && in_array($post['status'], ['pending_approval', 'draft'], true)) {
+            return $this->err(409, 'This post is waiting for approval or was rejected. Create it again to send it for approval.');
+        }
         $this->targets->update($targetId, ['status' => 'scheduled', 'scheduled_at' => $when, 'attempts' => 0, 'last_error' => null]);
         $this->posts->update((int) $t['post_id'], ['status' => 'scheduled']);
         log_activity('social_target_rescheduled', 'social', 'Rescheduled social target #' . $targetId, ['target_id' => $targetId, 'at' => date('c', $ts)]);
@@ -413,7 +440,7 @@ class SocialScheduleService
     private function rollUp(int $postId): void
     {
         $s = array_count_values(array_column($this->targets->select('status')->where('post_id', $postId)->findAll(), 'status'));
-        if (($s['scheduled'] ?? 0) + ($s['publishing'] ?? 0) > 0) {
+        if (($s['scheduled'] ?? 0) + ($s['publishing'] ?? 0) + ($s['pending_approval'] ?? 0) > 0) {
             return;
         }
         $this->posts->update($postId, ['status' => ($s['published'] ?? 0) > 0 ? 'published' : 'failed']);
@@ -425,5 +452,69 @@ class SocialScheduleService
     private function err(int $status, string $message): array
     {
         return ['ok' => false, 'status' => $status, 'message' => $message];
+    }
+
+    // ===== Social > Approval (09 Dec 2026): new functions are added here, at the end of the class =====
+
+    /**
+     * Posts wait for approval when the client turned it on and the person scheduling cannot approve.
+     */
+    private function needsApproval(): bool
+    {
+        if ((string) (new SettingsService())->get('social_require_approval', '0') !== '1') {
+            return false;
+        }
+
+        return ! (function_exists('can') && can('social.approve'));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function approve(int $postId, ?int $userId): array
+    {
+        $post = $this->posts->find($postId);
+        if (! is_array($post) || $post['status'] !== 'pending_approval') {
+            return $this->err(409, 'This post is not waiting for approval.');
+        }
+
+        $db = db_connect();
+        $db->transStart();
+        $this->targets->where('post_id', $postId)->where('status', 'pending_approval')->set(['status' => 'scheduled'])->update();
+        $this->posts->update($postId, ['status' => 'scheduled', 'approved_by' => $userId, 'approved_at' => date('Y-m-d H:i:s'), 'rejected_reason' => null]);
+        $db->transComplete();
+        if (! $db->transStatus()) {
+            return $this->err(500, 'Could not approve the post. Please try again.');
+        }
+        log_activity('social_post_approved', 'social', 'Approved social post #' . $postId, ['post_id' => $postId]);
+
+        return ['ok' => true, 'status' => 200, 'message' => 'Post approved and scheduled.'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function reject(int $postId, string $reason): array
+    {
+        $reason = mb_substr(trim($reason), 0, 255);
+        if ($reason === '') {
+            return $this->err(422, 'Write the reason for rejecting.');
+        }
+        $post = $this->posts->find($postId);
+        if (! is_array($post) || $post['status'] !== 'pending_approval') {
+            return $this->err(409, 'This post is not waiting for approval.');
+        }
+
+        $db = db_connect();
+        $db->transStart();
+        $this->targets->where('post_id', $postId)->where('status', 'pending_approval')->set(['status' => 'skipped', 'last_error' => mb_substr('Rejected: ' . $reason, 0, 500)])->update();
+        $this->posts->update($postId, ['status' => 'draft', 'rejected_reason' => $reason]);
+        $db->transComplete();
+        if (! $db->transStatus()) {
+            return $this->err(500, 'Could not reject the post. Please try again.');
+        }
+        log_activity('social_post_rejected', 'social', 'Rejected social post #' . $postId, ['post_id' => $postId]);
+
+        return ['ok' => true, 'status' => 200, 'message' => 'Post rejected.'];
     }
 }

@@ -365,4 +365,25 @@ class Social extends BaseController
     {
         return $this->jsonResponse((bool) $r['ok'], $r['data'] ?? null, (string) $r['message'], [], (int) ($r['ok'] ? 200 : max(400, (int) $r['status'])));
     }
+
+    // ===== Social > Approval (09 Dec 2026): new functions are added here, at the end of the class =====
+
+    public function approve(string|int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('social.approve')) {
+            return $denied;
+        }
+        $userId = session()->get('user_id') !== null ? (int) session()->get('user_id') : null;
+
+        return $this->respond((new SocialScheduleService())->approve((int) $id, $userId));
+    }
+
+    public function reject(string|int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('social.approve')) {
+            return $denied;
+        }
+
+        return $this->respond((new SocialScheduleService())->reject((int) $id, (string) $this->request->getPost('reason')));
+    }
 }
