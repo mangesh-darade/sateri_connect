@@ -39,6 +39,8 @@ class ContactModel extends Model
         'wa_suppressed_until',
         'wa_suppress_reason',
         'wa_consent_requested_at',
+        'lead_score',
+        'lead_scored_at',
     ];
 
     protected bool $allowEmptyInserts = false;

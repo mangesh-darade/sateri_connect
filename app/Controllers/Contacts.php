@@ -343,6 +343,7 @@ class Contacts extends BaseController
             'messages'       => $messages,
             'notes'          => $notes,
             'messages_total' => $messagesTotal,
+            'voiceCalls'     => (new \App\Libraries\VoiceCallService())->recentForContact($id),
             'attributeRows'  => service('contactAttributes')->contactRows($contact),
             'assignedName'   => is_array($assigned) ? (string) ($assigned['name'] ?? '') : '',
         ]);

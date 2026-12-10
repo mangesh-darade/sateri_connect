@@ -63,8 +63,10 @@ $details = [
                 <div class="d-flex flex-wrap align-items-center gap-1">
                     <?= view('partials/status_badge', ['status' => $contact['status'] ?? 'active']) ?>
                     <?= view('partials/wa_consent_badge', ['contact' => $contact]) ?>
+                    <?php $leadScore = (int) ($contact['lead_score'] ?? 0); ?>
+                    <span class="badge bg-light text-dark border" title="Raised by customer messages, ad leads and paid links">Lead score <?= $leadScore ?> · <?= esc(\App\Libraries\LeadScoring::label($leadScore)) ?></span>
                     <?php foreach (($contact['tags'] ?? []) as $tag): ?>
-                        <span class="badge rounded-pill" style="background:<?= esc($tag['color'] ?? '#e11d48') ?>;color:#042f2a"><?= esc($tag['name'] ?? $tag) ?></span>
+                        <span class="badge rounded-pill" style="background:<?= esc($tag['color'] ?? '#1a5f66') ?>;color:#042f2a"><?= esc($tag['name'] ?? $tag) ?></span>
                     <?php endforeach; ?>
                 </div>
             </div>
@@ -122,6 +124,29 @@ $details = [
                 <?php endif; ?>
             </div>
         </div>
+
+        <?php $voiceCalls = $voiceCalls ?? []; ?>
+        <?php if ($voiceCalls !== []): ?>
+        <div class="dash-panel mt-3">
+            <div class="panel-head"><h3>AI calls</h3></div>
+            <div class="panel-body small">
+                <ul class="contact-detail-list">
+                    <?php foreach ($voiceCalls as $call): ?>
+                        <li>
+                            <span class="label"><?= esc(format_app_datetime($call['called_at'] ?? null)) ?></span>
+                            <span class="value">
+                                <?= esc(ucfirst(str_replace('_', ' ', (string) ($call['status'] ?? '')))) ?>
+                                <?php if (($call['outcome'] ?? 'other') !== 'other'): ?> · <?= esc(ucfirst(str_replace('_', ' ', (string) $call['outcome']))) ?><?php endif; ?>
+                                <?php if ((int) ($call['duration_sec'] ?? 0) > 0): ?> · <?= (int) $call['duration_sec'] ?>s<?php endif; ?>
+                                <?php if (! empty($call['summary'])): ?><span class="d-block text-muted"><?= esc($call['summary']) ?></span><?php endif; ?>
+                                <?php if (! empty($call['recording_url'])): ?><a href="<?= esc($call['recording_url'], 'attr') ?>" target="_blank" rel="noopener noreferrer">Recording</a><?php endif; ?>
+                            </span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+        </div>
+        <?php endif; ?>
 
         <div class="dash-panel mt-3" id="waConsentPanel" data-contact-id="<?= $contactId ?>">
             <div class="panel-head"><h3>WhatsApp consent</h3></div>
