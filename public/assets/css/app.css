@@ -87,7 +87,7 @@ a:hover { color: var(--brand-600); }
     transition: box-shadow .15s ease, filter .15s ease;
 }
 .btn-wa:hover, .btn-wa:focus {
-    background: linear-gradient(180deg, #a678ff 0%, var(--brand-600) 100%);
+    background: linear-gradient(180deg, #2a7f88 0%, var(--brand-600) 100%);
     color: #fff;
     filter: brightness(1.02);
     box-shadow: 0 3px 12px rgba(26, 95, 102, 0.35);
