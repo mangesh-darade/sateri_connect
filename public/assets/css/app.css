@@ -5,6 +5,7 @@
     /* Brand (primary CTAs / chrome) */
     --brand-50: #e6f0f1;
     --brand-100: #d3e3e4;
+    --brand-300: #2a7f88;
     --brand-400: #4f9ba3;
     --brand-500: #1a5f66;
     --brand-600: #144a50;
@@ -77,7 +78,7 @@ a:hover { color: var(--brand-600); }
 .text-wa { color: var(--brand-500) !important; }
 .bg-wa { background-color: var(--brand-800) !important; color: #fff; }
 .btn-wa {
-    background: linear-gradient(180deg, #4f9ba3 0%, var(--brand-500) 100%);
+    background: linear-gradient(180deg, var(--brand-400) 0%, var(--brand-500) 100%);
     border: 0;
     color: #fff;
     font-weight: 600;
@@ -86,11 +87,16 @@ a:hover { color: var(--brand-600); }
     box-shadow: 0 2px 8px rgba(26, 95, 102, 0.28);
     transition: box-shadow .15s ease, filter .15s ease;
 }
-.btn-wa:hover, .btn-wa:focus {
-    background: linear-gradient(180deg, #2a7f88 0%, var(--brand-600) 100%);
+.btn-wa:hover {
+    background: linear-gradient(180deg, var(--brand-300) 0%, var(--brand-600) 100%);
     color: #fff;
     filter: brightness(1.02);
     box-shadow: 0 3px 12px rgba(26, 95, 102, 0.35);
+}
+.btn-wa:focus-visible {
+    background: linear-gradient(180deg, var(--brand-300) 0%, var(--brand-600) 100%);
+    color: #fff;
+    box-shadow: var(--focus-ring);
 }
 .btn-wa:active { filter: brightness(0.98); }
 .btn-wa.btn-sm { padding: 0.3rem 0.7rem; font-size: 0.8125rem; }
@@ -1128,8 +1134,24 @@ body.layout-fixed .main-sidebar > .sidebar {
     border-color: var(--wa-teal);
 }
 .btn-primary:hover {
-    background: var(--wa-ink);
-    border-color: var(--wa-ink);
+    background: var(--brand-600);
+    border-color: var(--brand-600);
+}
+/* Pagination (Bootstrap / DataTables): brand colour instead of the default blue */
+.page-link {
+    color: var(--brand-500);
+}
+.page-link:hover {
+    color: var(--brand-600);
+    background: var(--brand-50);
+}
+.page-link:focus {
+    box-shadow: var(--focus-ring);
+}
+.page-item.active .page-link {
+    background: var(--brand-500);
+    border-color: var(--brand-500);
+    color: #fff;
 }
 .btn-outline-secondary {
     border-color: var(--border);

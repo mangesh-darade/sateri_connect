@@ -29,23 +29,26 @@ if (function_exists('can') && can('chat.view')) {
             'match' => ['chat'],
             'channel' => 'whatsapp',
         ],
-        [
+    ];
+    // Messenger and Instagram show only when they are set up
+    if ($fbReady) {
+        $teamChildren[] = [
             'label' => 'Messenger',
             'icon' => 'send',
             'url' => site_url('chat?channel=messenger'),
             'match' => ['chat'],
             'channel' => 'messenger',
-            'hint' => $fbReady ? null : 'Setup in Settings',
-        ],
-        [
+        ];
+    }
+    if ($igReady) {
+        $teamChildren[] = [
             'label' => 'Instagram',
             'icon' => 'instagram',
             'url' => site_url('chat?channel=instagram'),
             'match' => ['chat'],
             'channel' => 'instagram',
-            'hint' => $igReady ? null : 'Setup in Settings',
-        ],
-    ];
+        ];
+    }
     $inboxItems[] = [
         'label' => 'Team Inbox',
         'icon' => 'message-circle',
