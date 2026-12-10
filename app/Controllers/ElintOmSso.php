@@ -31,7 +31,9 @@ class ElintOmSso extends Auth
             return $this->showError('Invalid Outreach link.', 400);
         }
 
-        if (abs(time() - $time) > $this->tokenLifetime || preg_match('/^[a-f0-9]{32}$/', $nonce) !== 1 || preg_match('/^[a-f0-9]{64}$/', $signature) !== 1) {
+        if (! self::isFresh($time, $this->tokenLifetime) || preg_match('/^[a-f0-9]{32}$/', $nonce) !== 1 || preg_match('/^[a-f0-9]{64}$/', $signature) !== 1) {
+            log_message('warning', 'ElintOm SSO rejected (old or malformed link) from {ip}', ['ip' => $this->request->getIPAddress()]);
+
             return $this->showError('Outreach link expired. Open Outreach again from ElintOm.', 403);
         }
 
@@ -40,14 +42,11 @@ class ElintOmSso extends Auth
             return $this->showError('Outreach account not found for this ElintOm URL.', 404);
         }
 
-        $expected = hash_hmac('sha256', 'outreach-sso|' . $elintom_url . '|' . $email . '|' . $time . '|' . $nonce, $private_key);
-        if (! hash_equals($expected, $signature)) {
+        if (! hash_equals(self::signLink($elintom_url, $email, $time, $nonce, $private_key), $signature)) {
+            log_message('warning', 'ElintOm SSO bad signature for client {key} from {ip}', ['key' => (string) \App\Libraries\TenantContext::get(), 'ip' => $this->request->getIPAddress()]);
+
             return $this->showError('Outreach link could not be verified.', 403);
         }
-        if (abs(time() - $time) > $this->tokenLifetime) {
-            return $this->showError('Outreach link expired. Open Outreach again from ElintOm.', 403);
-        }
-
         // Creating the file with mode "x" fails when it exists, so only one request can use a link.
         $nonce_file = WRITEPATH . 'cache/elintom_sso_' . $nonce;
         $nonce_handle = is_dir(WRITEPATH . 'cache') ? @fopen($nonce_file, 'x') : false;
@@ -170,6 +169,17 @@ class ElintOmSso extends Auth
         log_activity('create', 'users', 'Outreach user created from ElintOm sign-in', ['email' => $email], (int) $user_id);
 
         return $users->find((int) $user_id);
+    }
+
+    /** Signature the ElintOm side must send: HMAC SHA-256 over a purpose word, URL, email, time and nonce. */
+    public static function signLink(string $elintom_url, string $email, int $time, string $nonce, string $secret): string
+    {
+        return hash_hmac('sha256', 'outreach-sso|' . $elintom_url . '|' . $email . '|' . $time . '|' . $nonce, $secret);
+    }
+
+    public static function isFresh(int $time, int $lifetime, ?int $now = null): bool
+    {
+        return abs(($now ?? time()) - $time) <= $lifetime;
     }
 
     protected function showError(string $message, int $status): ResponseInterface

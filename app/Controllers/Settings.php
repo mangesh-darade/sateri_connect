@@ -627,6 +627,9 @@ class Settings extends BaseController
             }
                 $ssoSecret = trim((string) $this->request->getPost('elintom_sso_secret'));
                 if ($ssoSecret !== '' && ! str_contains($ssoSecret, '•')) {
+                    if (strlen($ssoSecret) < 32) {
+                        return $this->jsonResponse(false, null, 'Outreach Sign-in Secret must be at least 32 characters.', [], 422);
+                    }
                     $payload['sso_secret'] = $ssoSecret;
                 }
 
