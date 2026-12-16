@@ -76,6 +76,7 @@ class TenantEnsureMaster extends BaseCommand
             (new \App\Libraries\ClientStatsCache())->ensureTable();
             (new \App\Libraries\MswipeService())->ensureRouteTable();
             (new \App\Libraries\WalletRateCard())->ensureTable();   // wa_rates + wa_fx_rates
+            (new \App\Libraries\PlatformMcpTokenService())->ensureTables(); // platform_mcp_tokens + platform_mcp_log
 
             $repo = new \App\Libraries\MasterTenantRepository();
             $repo->ensurePlatformSettingsTable();

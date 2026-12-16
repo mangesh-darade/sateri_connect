@@ -168,3 +168,6 @@ _modules/*
 
 # Local zip backups
 app/Controllers.zip
+
+tools/sateri-agent/logs/
+tools/sateri-agent/*.lock

@@ -261,6 +261,14 @@
 ---
 
 
+## [API v1 additions for AI agents (MCP)]
+All under `/api/v1` with `apiAuth`; permissions are mapped in `ApiAuthFilter::resolveRequiredPermission`.
+- `POST /ads`, `GET /ads/{id}/summary`, `POST /ads/{id}/launch` (`InsightsController`; permissions `ads.create`, `ads.view`, `ads.activate`; launch needs `confirm: true`)
+- `GET /inbox/conversations`, `GET /inbox/{contact_id}/messages`, `POST /inbox/{contact_id}/{read|assign|status|note|reply}` (`InboxController`; `chat.view`, `chat.assign`, `chat.close`, `chat.send`)
+- `GET|POST /customer-groups`, `/attributes`, `/quick-replies`, `/keywords` (`WorkspaceController`)
+- `GET /account/wallet` (`AccountController`), `POST /campaigns/{id}/resume`
+- Platform MCP `POST /api/v1/platform/mcp` (`PlatformMcp`): read or write (add and update, no delete) tokens made on Platform > AI connect (MCP); BigDaddy tools included for the main platform admin.
+
 ## [Activity Logging Standard & Mandatory Rule]
 - **Mandatory Rule for All Developers & Agents**: Whenever creating or extending any screen, controller action, or state-changing operation (create, update, delete, send, dispatch, schedule, pause, resume, toggle, export, sync), ALWAYS record the event in audit logs. Never leave a state-mutating operation unlogged.
 - **Global Procedural Helper**:

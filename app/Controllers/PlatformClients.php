@@ -1078,11 +1078,6 @@ class PlatformClients extends BaseController
             : $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => 'Could not send the reminder.']);
     }
 
-    public function clientMcpServer(string $key): string|ResponseInterface
-    {
-        return $this->runClientSettings($key, 'mcpServer');
-    }
-
     /**
      * @param list<mixed> $args
      */

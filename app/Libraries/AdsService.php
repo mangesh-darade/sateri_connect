@@ -94,6 +94,24 @@ class AdsService
      */
     public function launch(int $campaignId, ?int $userId): array
     {
+        // One launch at a time for a campaign, so a double click or an AI retry cannot make two Meta campaigns.
+        $db       = db_connect();
+        $lockName = 'ad_launch_' . md5($db->getDatabase()) . '_' . $campaignId; // locks are server wide, so the client database is part of the name
+        $got      = $db->query('SELECT GET_LOCK(?, 0) AS got', [$lockName])->getRowArray();
+        if ((int) ($got['got'] ?? 0) !== 1) {
+            return $this->err(409, 'This campaign is already being launched.');
+        }
+
+        try {
+            return $this->launchLocked($campaignId, $userId);
+        } finally {
+            $db->query('SELECT RELEASE_LOCK(?)', [$lockName]);
+        }
+    }
+
+    /** @return array{ok: bool, status: int, message: string, data?: array<string, mixed>} */
+    private function launchLocked(int $campaignId, ?int $userId): array
+    {
         $c = $this->campaigns->find($campaignId);
         if (! $c) {
             return $this->err(404, 'Campaign not found.');

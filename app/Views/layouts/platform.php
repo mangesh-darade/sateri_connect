@@ -93,6 +93,10 @@ $brandInitial = mb_strtoupper(mb_substr($platformSiteName !== '' ? $platformSite
                 <i class="fas fa-plug" aria-hidden="true"></i>
                 <span>API Usage</span>
             </a>
+            <a href="<?= site_url('platform/mcp') ?>" class="platform-side-link<?= $navActive === 'mcp' ? ' is-active' : '' ?>">
+                <i class="fas fa-robot" aria-hidden="true"></i>
+                <span>AI connect (MCP)</span>
+            </a>
             <?php if ($isMainPlatformAdmin): ?>
             <a href="<?= site_url('platform/admins') ?>" class="platform-side-link<?= $navActive === 'admins' ? ' is-active' : '' ?>">
                 <i class="fas fa-user-shield" aria-hidden="true"></i>

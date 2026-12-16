@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers\Api\V1;
 
 use App\Libraries\SettingsService;
+use App\Libraries\WalletService;
 use App\Models\ApiTokenModel;
 use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
@@ -107,6 +108,30 @@ class AccountController extends BaseV1Controller
                 'environment' => ENVIRONMENT,
             ],
         ], 'Account profile and WhatsApp status retrieved.');
+    }
+
+    /**
+     * WhatsApp wallet balance of this account.
+     * GET /api/v1/account/wallet
+     */
+    public function wallet(): ResponseInterface
+    {
+        if (! db_connect()->tableExists('wallets')) {
+            return $this->respondSuccess(['wallet' => ['enabled' => false, 'balance' => 0.0, 'currency' => \App\Libraries\Currency::base(), 'state' => 'off', 'low_balance_alert' => 0.0]], 'Wallet is not set up yet.');
+        }
+        $service = new WalletService();
+        $wallet  = $service->wallet();
+        $health  = $service->health($wallet);
+
+        return $this->respondSuccess([
+            'wallet' => [
+                'enabled'           => (int) ($wallet['enabled'] ?? 0) === 1,
+                'balance'           => $health['balance'],
+                'currency'          => $health['currency'],
+                'state'             => $health['state'],
+                'low_balance_alert' => $health['threshold'],
+            ],
+        ], 'Wallet balance retrieved.');
     }
 
     /**

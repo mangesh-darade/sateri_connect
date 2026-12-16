@@ -9,7 +9,6 @@ use App\Libraries\BigDaddyClientService;
 use App\Libraries\BigDaddyDiscoverService;
 use App\Libraries\BigDaddyReportService;
 use App\Libraries\BigDaddyService;
-use App\Libraries\BigDaddyTokenService;
 use App\Libraries\BigDaddyWebsiteService;
 use App\Libraries\MasterTenantRepository;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -252,51 +251,6 @@ class PlatformBigDaddy extends BaseController
         }
 
         return redirect()->to(site_url('platform/bigdaddy'));
-    }
-
-    public function connect(): string|ResponseInterface
-    {
-        if ($denied = $this->denyUnlessPrimary()) {
-            return $denied;
-        }
-
-        return view('bigdaddy/connect', [
-            'pageTitle'   => 'BigDaddy: Connect AI',
-            'menuPillars' => $this->pillars(),
-            'mcpUrl'      => site_url('bigdaddy-mcp'),
-            'tokens'      => (new BigDaddyTokenService())->all(),
-            'newToken'    => (string) session()->getFlashdata('bd_new_token'),
-        ]);
-    }
-
-    /** Make a named MCP token (shown once, only its hash is kept) or revoke one. */
-    public function mcpToken(): ResponseInterface
-    {
-        if ($denied = $this->denyUnlessPrimary()) {
-            return $denied;
-        }
-
-        $tokens = new BigDaddyTokenService();
-        if ((string) $this->request->getPost('action') === 'revoke') {
-            if (! $tokens->revoke((string) $this->request->getPost('id'))) {
-                return redirect()->to(site_url('platform/bigdaddy/connect'))->with('error', 'Token not found.');
-            }
-            log_activity('update', 'platform', 'BigDaddy MCP token revoked', ['platform_admin_id' => (int) session('platform_admin_id')]);
-
-            return redirect()->to(site_url('platform/bigdaddy/connect'))->with('success', 'Token revoked. The AI tool that used it can no longer connect.');
-        }
-
-        $name = trim((string) $this->request->getPost('name'));
-        if ($name === '' || strlen($name) > 60) {
-            return redirect()->to(site_url('platform/bigdaddy/connect'))->with('error', 'Give the token a name (for example ChatGPT or Gemini), up to 60 characters.');
-        }
-        $token = $tokens->make($name);
-        if ($token === '') {
-            return redirect()->to(site_url('platform/bigdaddy/connect'))->with('error', 'Could not make the token. The list may be full; revoke one you do not use.');
-        }
-        log_activity('update', 'platform', 'BigDaddy MCP token made', ['platform_admin_id' => (int) session('platform_admin_id')]);
-
-        return redirect()->to(site_url('platform/bigdaddy/connect'))->with('bd_new_token', $token)->with('success', 'Token made. Copy it now.');
     }
 
     public function save(string $module): ResponseInterface

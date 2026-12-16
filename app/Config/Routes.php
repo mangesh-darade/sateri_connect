@@ -84,14 +84,17 @@ $routes->group('platform', ['filter' => 'platformAuth'], static function ($route
     $routes->post('meta-tech/test', 'PlatformClients::testMetaTech', ['filter' => 'csrf']);
     $routes->get('meta-tech/client/(:segment)', 'PlatformClients::clientWhatsAppStatus/$1');
     $routes->post('meta-tech/connect', 'PlatformClients::connectEmbeddedSignup', ['filter' => 'csrf']);
+    $routes->get('mcp', 'PlatformMcpConnect::index');
+    $routes->post('mcp/token', 'PlatformMcpConnect::makeToken', ['filter' => 'csrf']);
+    $routes->post('mcp/token/revoke', 'PlatformMcpConnect::revokeToken', ['filter' => 'csrf']);
+    $routes->get('mcp/oauth/authorize', 'PlatformOAuth::authorize');
+    $routes->post('mcp/oauth/authorize', 'PlatformOAuth::decide', ['filter' => 'csrf']);
     $routes->get('admins', 'PlatformAdmins::index');
     $routes->get('admins/data', 'PlatformAdmins::data');
     $routes->post('admins', 'PlatformAdmins::store', ['filter' => 'csrf']);
     $routes->get('settings', 'PlatformClients::settings');
     $routes->post('settings', 'PlatformClients::saveSettings', ['filter' => 'csrf']);
     $routes->get('bigdaddy', 'PlatformBigDaddy::index');
-    $routes->get('bigdaddy/connect', 'PlatformBigDaddy::connect');
-    $routes->post('bigdaddy/mcp-token', 'PlatformBigDaddy::mcpToken', ['filter' => 'csrf']);
     $routes->get('bigdaddy/data/(:segment)', 'PlatformBigDaddy::data/$1');
     $routes->get('bigdaddy/tool/(:segment)', 'PlatformBigDaddy::tool/$1');
     $routes->get('bigdaddy/report/(:segment)/(:segment)', 'PlatformBigDaddy::report/$1/$2');
@@ -105,8 +108,6 @@ $routes->group('platform', ['filter' => 'platformAuth'], static function ($route
     $routes->post('bigdaddy/websites/remove', 'PlatformBigDaddy::websiteRemove', ['filter' => 'csrf']);
     $routes->post('bigdaddy/websites/import', 'PlatformBigDaddy::websiteImport', ['filter' => 'csrf']);
     $routes->get('bigdaddy/websites/check/(:segment)', 'PlatformBigDaddy::websiteCheck/$1');
-    $routes->get('bigdaddy/oauth/authorize', 'BigDaddyOAuth::authorize');
-    $routes->post('bigdaddy/oauth/authorize', 'BigDaddyOAuth::decide', ['filter' => 'csrf']);
     $routes->get('bigdaddy/client-report', 'PlatformBigDaddy::clientReport');
     $routes->post('bigdaddy/client-report/share', 'PlatformBigDaddy::clientShare', ['filter' => 'csrf']);
     $routes->post('bigdaddy/client-report/alert-email', 'PlatformBigDaddy::alertEmailSave', ['filter' => 'csrf']);
@@ -150,7 +151,6 @@ $routes->group('platform', ['filter' => 'platformAuth'], static function ($route
     $routes->post('clients/(:segment)/settings/api-tokens/generate', 'PlatformClients::clientSettingsAction/$1/api-tokens-generate', ['filter' => 'csrf']);
     $routes->post('clients/(:segment)/settings/api-tokens/(:num)/delete', 'PlatformClients::clientSettingsDeleteToken/$1/$2', ['filter' => 'csrf']);
     $routes->post('clients/(:segment)/settings/api-tokens/(:num)/sync', 'PlatformClients::clientSettingsTokenSync/$1/$2', ['filter' => 'csrf']);
-    $routes->get('clients/(:segment)/settings/mcp-server', 'PlatformClients::clientMcpServer/$1');
     // AI voice agent (main platform admin): connection, agent script and server settings
     $routes->get('voice-agent', 'PlatformVoiceAgent::index');
     $routes->get('voice-agent/load', 'PlatformVoiceAgent::load');
@@ -695,21 +695,22 @@ $routes->get('api/docs', 'Api\V1\DocsController::index');
 $routes->get('api/v1/spec', 'Api\V1\DocsController::spec');
 $routes->get('api/v1/postman', 'Api\V1\DocsController::postman');
 
-// BigDaddy OAuth (ChatGPT sign in instead of a pasted token)
-$routes->get('.well-known/oauth-protected-resource/bigdaddy-mcp', 'BigDaddyOAuth::protectedResource');
-$routes->get('.well-known/oauth-authorization-server/bigdaddy-oauth', 'BigDaddyOAuth::metadata');
-$routes->get('.well-known/openid-configuration/bigdaddy-oauth', 'BigDaddyOAuth::metadata');
-$routes->post('bigdaddy-oauth/register', 'BigDaddyOAuth::register', ['filter' => 'rateLimit:20,60']);
-$routes->post('bigdaddy-oauth/token', 'BigDaddyOAuth::token', ['filter' => 'rateLimit:30,60']);
+// Platform MCP OAuth (claude.ai / ChatGPT sign in instead of a pasted token)
+$routes->get('.well-known/oauth-protected-resource/api/v1/platform/mcp', 'PlatformOAuth::protectedResource');
+$routes->get('.well-known/oauth-authorization-server/platform-oauth', 'PlatformOAuth::metadata');
+$routes->get('.well-known/openid-configuration/platform-oauth', 'PlatformOAuth::metadata');
+$routes->post('platform-oauth/register', 'PlatformOAuth::register', ['filter' => 'rateLimit:20,60']);
+$routes->post('platform-oauth/token', 'PlatformOAuth::token', ['filter' => 'rateLimit:30,60']);
 
 // BigDaddy read only client report, opened with a secret link code
 $routes->get('client-view/(:segment)', 'BigDaddyClientView::show/$1', ['filter' => 'rateLimit:60,60']);
 $routes->post('client-view/(:segment)/website/add', 'BigDaddyClientView::websiteAdd/$1', ['filter' => 'rateLimit:30,60']);
 $routes->post('client-view/(:segment)/website/edit', 'BigDaddyClientView::websiteEdit/$1', ['filter' => 'rateLimit:30,60']);
 
-// BigDaddy MCP (platform level): Bearer token made on the BigDaddy Connect AI page
-$routes->post('bigdaddy-mcp', 'BigDaddyMcp::handle', ['filter' => 'rateLimit:120,60']);
-$routes->get('bigdaddy-mcp', 'BigDaddyMcp::stream');
+// Platform MCP (all clients of a platform admin, read or update tokens): Bearer pm_ token made on Platform > AI connect (MCP).
+// Defined before the api/v1 group on purpose: it checks its own pm_ token, not the apiAuth client key.
+$routes->post('api/v1/platform/mcp', 'PlatformMcp::handle', ['filter' => 'rateLimit:120,60']);
+$routes->get('api/v1/platform/mcp', 'PlatformMcp::stream');
 
 // OAuth 2.1 + discovery for URL-based MCP clients (ChatGPT etc.); the MCP endpoint itself is under apiAuth below.
 $routes->get('.well-known/oauth-protected-resource', 'OAuth::protectedResource');
@@ -794,6 +795,9 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
     $routes->post('social/plans/(:num)/approve', 'SocialController::approvePlan/$1');
     $routes->get('reports/summary', 'InsightsController::summary');
     $routes->get('ads', 'InsightsController::ads');
+    $routes->post('ads', 'InsightsController::createAd');
+    $routes->get('ads/(:num)/summary', 'InsightsController::adSummary/$1');
+    $routes->post('ads/(:num)/launch', 'InsightsController::launchAd/$1');
     $routes->post('ads/(:num)/pause', 'InsightsController::pauseAd/$1');
     $routes->post('social/text-post', 'SocialController::textPost');
     $routes->post('social/schedule', 'SocialController::schedule');
@@ -801,7 +805,21 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
     $routes->post('social/targets/(:num)/(cancel|retry|delete|reschedule)', 'SocialController::target/$1/$2');
 
     // Account & Health Diagnostics
+    $routes->get('team/members', 'AgentController::members');
+    $routes->post('agent/report', 'AgentController::saveReport');
+    $routes->get('inbox/conversations', 'InboxController::conversations');
+    $routes->get('inbox/(:num)/messages', 'InboxController::messages/$1');
+    $routes->post('inbox/(:num)/(read|assign|status|note|reply)', 'InboxController::act/$1/$2');
+    $routes->get('customer-groups', 'WorkspaceController::groups');
+    $routes->post('customer-groups', 'WorkspaceController::createGroup');
+    $routes->get('attributes', 'WorkspaceController::attributes');
+    $routes->post('attributes', 'WorkspaceController::createAttribute');
+    $routes->get('quick-replies', 'WorkspaceController::quickReplies');
+    $routes->post('quick-replies', 'WorkspaceController::createQuickReply');
+    $routes->get('keywords', 'WorkspaceController::keywords');
+    $routes->post('keywords', 'WorkspaceController::createKeyword');
     $routes->get('account', 'AccountController::index');
+    $routes->get('account/wallet', 'AccountController::wallet');
     $routes->get('health', 'AccountController::health');
 });
 

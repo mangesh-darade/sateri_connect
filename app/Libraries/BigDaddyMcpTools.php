@@ -2,92 +2,26 @@
 
 declare(strict_types=1);
 
-namespace App\Controllers;
+namespace App\Libraries;
 
-use App\Libraries\BigDaddyAdsService;
-use App\Libraries\BigDaddyAutoSetupService;
-use App\Libraries\BigDaddyClientService;
-use App\Libraries\BigDaddyReportService;
-use App\Libraries\BigDaddyService;
-use App\Libraries\BigDaddyTokenService;
-use App\Libraries\BigDaddyWebsiteService;
-use CodeIgniter\Controller;
-use CodeIgniter\HTTP\ResponseInterface;
 use Throwable;
 
 /**
- * BigDaddy MCP endpoint (JSON-RPC over HTTP) for ChatGPT, Gemini, Antigravity and other URL-based MCP clients.
- * POST /bigdaddy-mcp with "Authorization: Bearer <BigDaddy token>". The token is made on the BigDaddy Connect AI
- * page and only its hash is stored. Platform level: it reads the BigDaddy connections, never a client database.
+ * The BigDaddy tools (list and run), offered through the platform MCP (PlatformMcp, platform token).
+ * There is no delete tool on purpose.
  */
-class BigDaddyMcp extends Controller
+class BigDaddyMcpTools
 {
-    private const PROTOCOL = '2025-03-26';
-
     /** Name of the token used in this request, written to the activity log. */
-    private string $tokenName = '';
+    private string $tokenName;
 
-    private const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18'];
-
-    /** GET: this server has no event stream; the spec allows 405. */
-    public function stream(): ResponseInterface
+    public function __construct(string $tokenName)
     {
-        return $this->response->setStatusCode(405)->setHeader('Allow', 'POST')->setJSON(['error' => 'Use POST.']);
-    }
-
-    public function handle(): ResponseInterface
-    {
-        if (! $this->tokenIsValid()) {
-            return $this->response->setStatusCode(401)->setHeader('WWW-Authenticate', 'Bearer resource_metadata="' . site_url('.well-known/oauth-protected-resource/bigdaddy-mcp') . '"')->setJSON(['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Missing or wrong BigDaddy token.']]);
-        }
-
-        try {
-            $msg = $this->request->getJSON(true);
-        } catch (Throwable $e) {
-            return $this->rpcError(null, -32700, 'Parse error.');
-        }
-        $method = is_array($msg) ? (string) ($msg['method'] ?? '') : '';
-        if ($method === '') {
-            return $this->rpcError(null, -32600, 'Invalid request.');
-        }
-        $id = $msg['id'] ?? null;
-        if ($id === null) { // notification: no reply body
-            return $this->response->setStatusCode(202);
-        }
-
-        return match ($method) {
-            'initialize' => $this->rpcResult($id, [
-                'protocolVersion' => in_array((string) ($msg['params']['protocolVersion'] ?? ''), self::VERSIONS, true) ? (string) $msg['params']['protocolVersion'] : self::PROTOCOL,
-                'capabilities'    => ['tools' => (object) []],
-                'serverInfo'      => ['name' => 'bigdaddy', 'version' => '1.0.0'],
-            ]),
-            'ping'       => $this->rpcResult($id, (object) []),
-            'tools/list' => $this->rpcResult($id, ['tools' => $this->toolList()]),
-            'tools/call' => $this->callTool($id, (array) ($msg['params'] ?? [])),
-            default      => $this->rpcError($id, -32601, 'Method not found.'),
-        };
-    }
-
-    private function tokenIsValid(): bool
-    {
-        $token = '';
-        if (preg_match('/Bearer\s+(\S+)/i', $this->request->getHeaderLine('Authorization'), $m) === 1) {
-            $token = $m[1];
-        }
-        if ($token === '') {
-            $token = trim($this->request->getHeaderLine('X-API-Key'));
-        }
-        $entry = (new BigDaddyTokenService())->use($token);
-        if ($entry === null) {
-            return false;
-        }
-        $this->tokenName = $entry['name'];
-
-        return true;
+        $this->tokenName = $tokenName;
     }
 
     /** @return list<array<string, mixed>> */
-    private function toolList(): array
+    public function tools(): array
     {
         $str = ['type' => 'string'];
         $int = ['type' => 'integer'];
@@ -239,11 +173,15 @@ class BigDaddyMcp extends Controller
         return $tools;
     }
 
-    /** @param array<string, mixed> $params */
-    private function callTool(mixed $id, array $params): ResponseInterface
+    /**
+     * Run one tool. Returns null when the tool name is unknown.
+     *
+     * @param array<string, mixed> $args
+     *
+     * @return array{ok: bool, text: string}|null
+     */
+    public function call(string $name, array $args): ?array
     {
-        $name = (string) ($params['name'] ?? '');
-        $args = (array) ($params['arguments'] ?? []);
 
         try {
             $service = new BigDaddyService(null, '');
@@ -253,11 +191,11 @@ class BigDaddyMcp extends Controller
                     $list[] = $client;
                 }
 
-                return $this->toolText($id, true, (string) json_encode(['status' => 'success', 'clients' => $list]));
+                return ['ok' => true, 'text' => (string) json_encode(['status' => 'success', 'clients' => $list])];
             }
             $clientId = is_string($args['client'] ?? '') ? trim((string) ($args['client'] ?? '')) : '';
             if ($clientId === '' && in_array($name, ['bigdaddy_ads_pause', 'bigdaddy_ads_resume'], true)) {
-                return $this->toolText($id, false, (string) json_encode(['status' => 'error', 'message' => 'Say which client. Pass client with an id from bigdaddy_clients, or default for the default setup.']));
+                return ['ok' => false, 'text' => (string) json_encode(['status' => 'error', 'message' => 'Say which client. Pass client with an id from bigdaddy_clients, or default for the default setup.'])];
             }
             if ($clientId === 'default') {
                 $clientId = '';
@@ -265,7 +203,7 @@ class BigDaddyMcp extends Controller
             if ($clientId !== '') {
                 $service->setClient($clientId);
                 if ($service->clientId() === '') {
-                    return $this->toolText($id, false, (string) json_encode(['status' => 'error', 'message' => 'Unknown client. Call bigdaddy_clients for the ids.']));
+                    return ['ok' => false, 'text' => (string) json_encode(['status' => 'error', 'message' => 'Unknown client. Call bigdaddy_clients for the ids.'])];
                 }
             }
             if ($name === 'bigdaddy_status') {
@@ -277,12 +215,12 @@ class BigDaddyMcp extends Controller
                     $list[] = ['module' => $key, 'name' => $module['label'], 'configured' => $service->isConfigured($key)];
                 }
 
-                return $this->toolText($id, true, (string) json_encode(['status' => 'success', 'modules' => $list]));
+                return ['ok' => true, 'text' => (string) json_encode(['status' => 'success', 'modules' => $list])];
             }
             if ($name === 'bigdaddy_summary') {
                 $module = (string) ($args['module'] ?? '');
                 if ($module === '' || $module === 'google' || ! isset($service->modules()[$module])) {
-                    return $this->toolText($id, false, (string) json_encode(['status' => 'error', 'message' => 'Unknown module. Call bigdaddy_status for the keys.']));
+                    return ['ok' => false, 'text' => (string) json_encode(['status' => 'error', 'message' => 'Unknown module. Call bigdaddy_status for the keys.'])];
                 }
                 $result = $service->summary($module, (int) ($args['days'] ?? 7));
                 $body   = ['status' => $result['ok'] ? 'success' : 'error', 'message' => $result['message']];
@@ -290,7 +228,7 @@ class BigDaddyMcp extends Controller
                     $body['tiles'] = $result['data']['tiles'] ?? [];
                 }
 
-                return $this->toolText($id, $result['ok'], (string) json_encode($body));
+                return ['ok' => $result['ok'], 'text' => (string) json_encode($body)];
             }
             $more = $this->extraTool($name, $args, $service);
             if ($more !== null) {
@@ -299,7 +237,7 @@ class BigDaddyMcp extends Controller
                     $body += $more['data'] ?? [];
                 }
 
-                return $this->toolText($id, $more['ok'], (string) json_encode($body));
+                return ['ok' => $more['ok'], 'text' => (string) json_encode($body)];
             }
             if (in_array($name, ['bigdaddy_ads_list', 'bigdaddy_ads_pause', 'bigdaddy_ads_resume'], true)) {
                 $ads      = new BigDaddyAdsService($service);
@@ -317,15 +255,15 @@ class BigDaddyMcp extends Controller
                     $body += $result['data'] ?? [];
                 }
 
-                return $this->toolText($id, $result['ok'], (string) json_encode($body));
+                return ['ok' => $result['ok'], 'text' => (string) json_encode($body)];
             }
         } catch (Throwable $e) {
-            log_message('error', 'BigDaddyMcp tool {tool} failed: {class}', ['tool' => $name, 'class' => get_class($e)]);
+            log_message('error', 'BigDaddyMcpTools tool {tool} failed: {class}', ['tool' => $name, 'class' => get_class($e)]);
 
-            return $this->toolText($id, false, '{"status":"error","message":"The tool could not finish."}');
+            return ['ok' => false, 'text' => '{"status":"error","message":"The tool could not finish."}'];
         }
 
-        return $this->rpcError($id, -32602, 'Unknown tool.');
+        return null;
     }
 
     /**
@@ -518,20 +456,5 @@ class BigDaddyMcp extends Controller
     {
         $metadata['ai_token'] = $this->tokenName;
         log_activity($action, $module, $description, $metadata);
-    }
-
-    private function toolText(mixed $id, bool $ok, string $text): ResponseInterface
-    {
-        return $this->rpcResult($id, ['isError' => ! $ok, 'content' => [['type' => 'text', 'text' => $text]]]);
-    }
-
-    private function rpcResult(mixed $id, mixed $result): ResponseInterface
-    {
-        return $this->response->setJSON(['jsonrpc' => '2.0', 'id' => $id, 'result' => $result]);
-    }
-
-    private function rpcError(mixed $id, int $code, string $message): ResponseInterface
-    {
-        return $this->response->setJSON(['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $code, 'message' => $message]]);
     }
 }

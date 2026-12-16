@@ -68,7 +68,7 @@
                 <a href="<?= site_url('platform/bigdaddy/client-report') ?>" class="bd-link<?= $currentUri === 'platform/bigdaddy/client-report' ? ' active' : '' ?>"><i class="bd-icon fas fa-chart-line" aria-hidden="true"></i><span>Client report</span></a>
             </li>
             <li data-menu-label="connect ai">
-                <a href="<?= site_url('platform/bigdaddy/connect') ?>" class="bd-link<?= $currentUri === 'platform/bigdaddy/connect' ? ' active' : '' ?>"><i class="bd-icon fas fa-plug" aria-hidden="true"></i><span>Connect AI</span></a>
+                <a href="<?= site_url('platform/mcp') ?>" class="bd-link"><i class="bd-icon fas fa-plug" aria-hidden="true"></i><span>Connect AI</span></a>
             </li>
             <li data-menu-label="websites">
                 <a href="<?= site_url('platform/bigdaddy/websites') ?>" class="bd-link<?= $currentUri === 'platform/bigdaddy/websites' ? ' active' : '' ?>"><i class="bd-icon fas fa-globe" aria-hidden="true"></i><span>Websites</span></a>

@@ -149,7 +149,9 @@ class SocialController extends BaseV1Controller
             (string) ($in['when'] ?? ''),
             trim((string) ($in['caption'] ?? '')),
             trim((string) ($in['hashtags'] ?? '')),
-            $this->currentUserId() ?: null
+            $this->currentUserId() ?: null,
+            [],
+            trim((string) ($in['title'] ?? '')) !== '' ? [$assetId => ['_title' => (string) $in['title']]] : []
         ));
     }
 

@@ -420,6 +420,25 @@ class ApiAuthFilter implements FilterInterface
         $method = strtoupper($request->getMethod());
         $read   = in_array($method, ['GET', 'HEAD'], true);
 
+        if (str_contains($uri, '/team/')) {
+            return 'users.view';
+        }
+        if (str_contains($uri, '/agent/')) {
+            return 'reports.view';
+        }
+        if (str_contains($uri, '/inbox/')) {
+            if ($read) {
+                return 'chat.view';
+            }
+            if (str_ends_with($uri, '/assign')) {
+                return 'chat.assign';
+            }
+            if (str_ends_with($uri, '/status')) {
+                return 'chat.close';
+            }
+
+            return str_ends_with($uri, '/reply') ? 'chat.send' : 'chat.view';
+        }
         if (str_contains($uri, '/contacts')) {
             if ($read) {
                 return 'contacts.view';
@@ -434,7 +453,11 @@ class ApiAuthFilter implements FilterInterface
             return 'reports.view';
         }
         if (str_contains($uri, '/ads')) {
-            return $read ? 'ads.view' : 'ads.activate';
+            if ($read) {
+                return 'ads.view';
+            }
+
+            return preg_match('#/ads$#', $uri) === 1 ? 'ads.create' : 'ads.activate';
         }
         if (str_contains($uri, '/campaigns')) {
             if ($read) {
@@ -465,6 +488,18 @@ class ApiAuthFilter implements FilterInterface
         if (str_contains($uri, '/social/')) {
             return $read ? 'social.view' : 'social.create';
         }
+        if (str_contains($uri, '/customer-groups')) {
+            return $read ? 'contacts.view' : 'contacts.create';
+        }
+        if (str_contains($uri, '/attributes')) {
+            return $read ? 'contacts.view' : 'contacts.edit';
+        }
+        if (str_contains($uri, '/quick-replies')) {
+            return $read ? 'chat.view' : 'chat.send';
+        }
+        if (str_contains($uri, '/keywords')) {
+            return $read ? 'keywords.view' : 'keywords.create';
+        }
 
         return null; // account / health: any authenticated caller
     }
@@ -492,6 +527,19 @@ class ApiAuthFilter implements FilterInterface
         $uri    = (string) $request->getUri()->getPath();
         $method = strtoupper($request->getMethod());
 
+        if (str_contains($uri, '/team/')) {
+            return 'team:read';
+        }
+        if (str_contains($uri, '/agent/')) {
+            return 'agent:write';
+        }
+        if (str_contains($uri, '/inbox/')) {
+            if ($method === 'GET') {
+                return 'messages:read';
+            }
+
+            return str_ends_with($uri, '/reply') ? 'messages:send' : 'inbox:manage'; // assign, status, note, read
+        }
         if (str_contains($uri, 'contacts') && $method === 'POST') {
             return 'contacts:write';
         }
@@ -514,6 +562,10 @@ class ApiAuthFilter implements FilterInterface
             return 'reports:read';
         }
         if (str_contains($uri, '/ads')) {
+            if ($method === 'POST' && preg_match('#/ads/\d+/launch$#', $uri) === 1) {
+                return 'ads:launch'; // spends money, so a key needs this ability on its own
+            }
+
             return $method === 'GET' ? 'ads:read' : 'ads:write';
         }
         if (str_contains($uri, 'campaigns')) {
@@ -545,6 +597,12 @@ class ApiAuthFilter implements FilterInterface
         }
         if (str_contains($uri, 'account') && $method === 'GET') {
             return 'account:read';
+        }
+        if (str_contains($uri, '/customer-groups') || str_contains($uri, '/attributes')) {
+            return $method === 'GET' ? 'contacts:read' : 'contacts:write';
+        }
+        if (str_contains($uri, '/quick-replies') || str_contains($uri, '/keywords')) {
+            return $method === 'GET' ? 'workspace:read' : 'workspace:write';
         }
 
         return '';

@@ -1563,7 +1563,8 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                             </div>
                         </div>
 
-                        <!-- Connect AI (MCP) -->
+                        <?php if (! $platformMode): ?>
+                        <!-- Connect AI (MCP); platform admins use Platform > AI connect (MCP) for all clients -->
                         <div class="card mb-4 border">
                             <button class="btn w-100 d-flex justify-content-between align-items-center text-start p-3" type="button" data-bs-toggle="collapse" data-bs-target="#mcpConnectBody" aria-expanded="false" aria-controls="mcpConnectBody">
                                 <span><i class="fas fa-plug me-2"></i><strong>Connect AI (MCP)</strong> <span class="text-muted small ms-1">Claude, ChatGPT, Antigravity, Cursor</span></span>
@@ -1579,7 +1580,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                     </div>
                                     <div class="fw-semibold mb-1">2. Claude, Antigravity, Cursor (JSON)</div>
                                     <div class="d-flex gap-2 flex-wrap mb-2">
-                                        <a class="btn btn-sm btn-outline-secondary" href="<?= $platformMode ? esc($settingsBase . '/mcp-server') : site_url('settings/mcp-server') ?>"><i class="fas fa-file-arrow-down me-1"></i> Download connector</a>
+                                        <a class="btn btn-sm btn-outline-secondary" href="<?= site_url('settings/mcp-server') ?>"><i class="fas fa-file-arrow-down me-1"></i> Download connector</a>
                                         <button class="btn btn-sm btn-wa ms-auto" type="button" id="btnCopyMcpConfig"><i class="fas fa-copy me-1"></i> Copy JSON</button>
                                     </div>
                                     <textarea id="mcpConfigJson" class="form-control font-monospace" style="font-size:0.75rem" rows="8" readonly
@@ -1588,6 +1589,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                 </div>
                             </div>
                         </div>
+                        <?php endif; ?>
 
                         <!-- Generate Form Card -->
                         <div class="card p-3 mb-4 border bg-light">

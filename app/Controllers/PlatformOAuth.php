@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
-use App\Libraries\BigDaddyTokenService;
-use App\Libraries\MasterTenantRepository;
+use App\Libraries\PlatformMcpTokenService;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\ResponseInterface;
 use Firebase\JWT\JWT;
@@ -13,12 +12,13 @@ use Firebase\JWT\Key;
 use Throwable;
 
 /**
- * OAuth 2.1 (authorization code + PKCE S256) so ChatGPT and other URL based AI tools can connect to the BigDaddy MCP
- * server without pasting a token. Same design as the OAuth controller of the workspace MCP, but the person who allows
- * the connection is the main platform super admin, and the access token is a named BigDaddy token (Connect AI page)
- * that can be revoked alone. Stateless: the client id, the pending request and the one minute code are signed tokens.
+ * OAuth 2.1 (authorization code + PKCE S256) so claude.ai, ChatGPT and other URL based AI tools can connect to the
+ * platform MCP without pasting a token. The person who allows the connection is a signed in platform admin, who also
+ * picks the access (read only, or read, add and update). The access token is a platform MCP token (pm_...) shown on
+ * Platform > AI connect (MCP), so it can be revoked alone. Stateless: the client id, the pending request and the one
+ * minute code are signed tokens.
  */
-class BigDaddyOAuth extends Controller
+class PlatformOAuth extends Controller
 {
     private const REDIRECTS = [
         'https://chatgpt.com/connector',
@@ -32,24 +32,24 @@ class BigDaddyOAuth extends Controller
 
     private const TOKEN_TTL = 90 * 86400;
 
-    /** GET /.well-known/oauth-protected-resource/bigdaddy-mcp */
+    /** GET /.well-known/oauth-protected-resource/api/v1/platform/mcp */
     public function protectedResource(): ResponseInterface
     {
         return $this->json([
-            'resource'                 => site_url('bigdaddy-mcp'),
+            'resource'                 => site_url('api/v1/platform/mcp'),
             'authorization_servers'    => [$this->issuer()],
             'bearer_methods_supported' => ['header'],
         ]);
     }
 
-    /** GET /.well-known/oauth-authorization-server/bigdaddy-oauth */
+    /** GET /.well-known/oauth-authorization-server/platform-oauth */
     public function metadata(): ResponseInterface
     {
         return $this->json([
             'issuer'                                => $this->issuer(),
-            'authorization_endpoint'                => site_url('platform/bigdaddy/oauth/authorize'),
-            'token_endpoint'                        => site_url('bigdaddy-oauth/token'),
-            'registration_endpoint'                 => site_url('bigdaddy-oauth/register'),
+            'authorization_endpoint'                => site_url('platform/mcp/oauth/authorize'),
+            'token_endpoint'                        => site_url('platform-oauth/token'),
+            'registration_endpoint'                 => site_url('platform-oauth/register'),
             'response_types_supported'              => ['code'],
             'grant_types_supported'                 => ['authorization_code'],
             'code_challenge_methods_supported'      => ['S256'],
@@ -57,7 +57,7 @@ class BigDaddyOAuth extends Controller
         ]);
     }
 
-    /** POST /bigdaddy-oauth/register: dynamic client registration; the client id is a signed token holding the redirect URIs. */
+    /** POST /platform-oauth/register: dynamic client registration; the client id is a signed token holding the redirect URIs. */
     public function register(): ResponseInterface
     {
         try {
@@ -90,7 +90,7 @@ class BigDaddyOAuth extends Controller
         ], 201);
     }
 
-    /** GET /platform/bigdaddy/oauth/authorize: the platform sign in filter runs first, then the consent screen. */
+    /** GET /platform/mcp/oauth/authorize: the platform sign in filter runs first, then the consent screen. */
     public function authorize(): string|ResponseInterface
     {
         $client = $this->decode((string) $this->request->getGet('client_id'), 'client');
@@ -102,37 +102,39 @@ class BigDaddyOAuth extends Controller
         if ($this->request->getGet('response_type') !== 'code' || $this->request->getGet('code_challenge_method') !== 'S256' || preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge) !== 1) {
             return $this->denyTo($uri, (string) $this->request->getGet('state'), 'invalid_request');
         }
-        if (! (new MasterTenantRepository())->isPrimaryPlatformAdmin((int) session('platform_admin_id'))) {
-            return $this->fail('Only the main platform super admin can connect an AI tool to BigDaddy.');
+        if ((int) session('platform_admin_id') < 1) {
+            return $this->fail('Sign in as a platform admin to connect an AI tool.');
         }
 
         $this->response->setHeader('X-Frame-Options', 'DENY')->setHeader('Cache-Control', 'no-store');
 
-        return view('bigdaddy/oauth_consent', [
+        return view('platform/mcp/oauth_consent', [
             'client' => $client['name'],
+            'host'   => (string) parse_url($uri, PHP_URL_HOST),
             'req'    => $this->sign(['typ' => 'req', 'cid' => (string) $this->request->getGet('client_id'), 'uri' => $uri, 'ch' => $challenge, 'state' => (string) $this->request->getGet('state'), 'aid' => (int) session('platform_admin_id')], 600),
         ]);
     }
 
-    /** POST /platform/bigdaddy/oauth/authorize: Allow or Deny. */
+    /** POST /platform/mcp/oauth/authorize: Allow or Deny. */
     public function decide(): ResponseInterface
     {
         $req = $this->decode((string) $this->request->getPost('req'), 'req');
-        if ($req === null || (int) session('platform_admin_id') !== (int) $req['aid'] || ! (new MasterTenantRepository())->isPrimaryPlatformAdmin((int) $req['aid'])) {
+        if ($req === null || (int) session('platform_admin_id') !== (int) $req['aid']) {
             return $this->fail('This request expired. Start the connection again.');
         }
         if ($this->request->getPost('decision') !== 'allow') {
             return $this->denyTo((string) $req['uri'], (string) $req['state'], 'access_denied');
         }
 
-        $code = $this->sign(['typ' => 'code', 'jti' => bin2hex(random_bytes(16)), 'cid' => $req['cid'], 'uri' => $req['uri'], 'ch' => $req['ch']], self::CODE_TTL);
+        $mode = (string) $this->request->getPost('mode') === 'write' ? 'write' : 'read';
+        $code = $this->sign(['typ' => 'code', 'jti' => bin2hex(random_bytes(16)), 'cid' => $req['cid'], 'uri' => $req['uri'], 'ch' => $req['ch'], 'aid' => (int) $req['aid'], 'mode' => $mode], self::CODE_TTL);
         $name = $this->decode((string) $req['cid'], 'client')['name'] ?? '';
-        log_activity('create', 'platform', 'BigDaddy AI tool allowed: ' . $name, ['platform_admin_id' => (int) $req['aid']]);
+        log_activity('create', 'platform', 'Platform MCP AI tool allowed: ' . $name, ['platform_admin_id' => (int) $req['aid'], 'mode' => $mode]);
 
         return redirect()->to($this->withQuery((string) $req['uri'], ['code' => $code, 'state' => (string) $req['state']]));
     }
 
-    /** POST /bigdaddy-oauth/token: code + PKCE verifier for an access token (a named BigDaddy token). */
+    /** POST /platform-oauth/token: code + PKCE verifier for an access token (a platform MCP token). */
     public function token(): ResponseInterface
     {
         $this->response->setHeader('Cache-Control', 'no-store')->setHeader('Pragma', 'no-cache');
@@ -149,15 +151,23 @@ class BigDaddyOAuth extends Controller
             && preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $verifier) === 1
             && hash_equals((string) $code['ch'], rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '='));
         // A code works once: remember it until it would have expired anyway.
-        if ($valid && cache()->get('bd_oauth_code_' . $code['jti']) !== null) {
+        if ($valid && cache()->get('pm_oauth_code_' . $code['jti']) !== null) {
             $valid = false;
         }
         if (! $valid) {
             return $this->json(['error' => 'invalid_grant'], 400);
         }
-        cache()->save('bd_oauth_code_' . $code['jti'], 1, self::CODE_TTL * 2);
+        cache()->save('pm_oauth_code_' . $code['jti'], 1, self::CODE_TTL * 2);
 
-        $token = (new BigDaddyTokenService())->make($client['name'] . ' (sign in)', 'oauth', self::TOKEN_TTL);
+        // Signing in again from the same tool replaces its old token, so repeated sign ins do not fill the 20 token limit.
+        $service   = new PlatformMcpTokenService();
+        $tokenName = $client['name'] . ' (sign in)';
+        foreach ($service->listForAdmin((int) $code['aid']) as $row) {
+            if ($row['name'] === $tokenName && $row['revoked_at'] === null) {
+                $service->revoke((int) $code['aid'], (int) $row['id']);
+            }
+        }
+        $token = $service->make((int) $code['aid'], $tokenName, [], (int) (self::TOKEN_TTL / 86400), (string) $code['mode']);
         if ($token === '') {
             return $this->json(['error' => 'server_error'], 500);
         }
@@ -167,7 +177,7 @@ class BigDaddyOAuth extends Controller
 
     private function issuer(): string
     {
-        return site_url('bigdaddy-oauth');
+        return site_url('platform-oauth');
     }
 
     private function redirectAllowed(string $uri): bool
@@ -177,7 +187,8 @@ class BigDaddyOAuth extends Controller
             return false;
         }
         foreach (self::REDIRECTS as $allowed) {
-            if ($uri === $allowed || str_starts_with($uri, $allowed . '/') || str_starts_with($uri, $allowed . '?')) {
+            // Only the ChatGPT connector callback has a changing part (its id); the others are fixed addresses.
+            if ($uri === $allowed || ($allowed === 'https://chatgpt.com/connector' && str_starts_with($uri, $allowed . '/'))) {
                 return true;
             }
         }
@@ -187,7 +198,12 @@ class BigDaddyOAuth extends Controller
 
     private function key(): string
     {
-        return hash('sha256', 'bigdaddy-oauth|' . (string) config('Encryption')->key, true);
+        $secret = (string) config('Encryption')->key;
+        if ($secret === '') {
+            throw new \RuntimeException('Encryption key is not set.'); // a public constant key would let anyone forge a code
+        }
+
+        return hash('sha256', 'platform-oauth|' . $secret, true);
     }
 
     /** @param array<string, mixed> $claims */
