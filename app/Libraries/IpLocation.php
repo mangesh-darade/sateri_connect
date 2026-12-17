@@ -29,6 +29,9 @@ class IpLocation
         }
 
         try {
+            if (! class_exists(Reader::class)) {
+                require_once ROOTPATH . 'vendor/maxmind-db/reader/autoload.php'; // server without "composer install": the package folder is copied
+            }
             $reader ??= new Reader(self::FILE);
             $record = $reader->get($ip);
         } catch (Throwable $e) {
