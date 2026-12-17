@@ -29,6 +29,11 @@ class CleanupLogs extends BaseCommand
             $db->table('activity_logs')->where('created_at <', $cutoff)->delete();
             CLI::write('Activity logs deleted: ' . $db->affectedRows(), 'green');
 
+            if ($db->tableExists('api_request_logs')) {
+                $db->table('api_request_logs')->where('created_at <', $cutoff)->delete();
+                CLI::write('API usage rows deleted: ' . $db->affectedRows(), 'green');
+            }
+
             $db->table('webhook_logs')->where('created_at <', $cutoff)->delete();
             CLI::write('Webhook logs deleted: ' . $db->affectedRows(), 'green');
 

@@ -65,8 +65,8 @@ class ContactModel extends Model
     protected $skipValidation       = false;
     protected $cleanValidationRules = true;
 
-    protected $beforeInsert = ['applyAttributeDefaults', 'encodeCustomFields'];
-    protected $beforeUpdate = ['encodeCustomFields'];
+    protected $beforeInsert = ['applyAttributeDefaults', 'encodeCustomFields', 'traceApiInsert'];
+    protected $beforeUpdate = ['traceApiUpdate', 'encodeCustomFields'];
     protected $afterInsert  = ['pushToElintOm', 'callWithVoiceAgent'];
     protected $afterUpdate  = ['pushToElintOm'];
     protected $afterFind    = ['decodeCustomFields'];
@@ -79,6 +79,48 @@ class ContactModel extends Model
 
     /** Set when a contact is created by a system (store signup, checkout): it must not be phoned by the AI voice agent as a "new contact". */
     public bool $skipVoiceAgent = false;
+
+    /**
+     * API usage log: remember what an API call changes on a contact (old value and new value of each field).
+     *
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    protected function traceApiUpdate(array $data): array
+    {
+        if (! \App\Models\ApiRequestLogModel::$capture) {
+            return $data;
+        }
+        foreach ((array) ($data['id'] ?? []) as $id) {
+            $old = $id ? $this->builder()->where('id', (int) $id)->get()->getRowArray() : null;
+            if (! is_array($old)) {
+                continue;
+            }
+            $new = (array) ($data['data'] ?? []);
+            $oldCustom = json_decode((string) ($old['custom_fields'] ?? ''), true);
+            foreach ((array) ($new['custom_fields'] ?? []) as $key => $value) {
+                $new['cf.' . $key] = $value;
+                $old['cf.' . $key] = is_array($oldCustom) ? ($oldCustom[$key] ?? '') : '';
+            }
+            unset($new['custom_fields']);
+            \App\Models\ApiRequestLogModel::recordChanges($old, $new);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    protected function traceApiInsert(array $data): array
+    {
+        $new = (array) ($data['data'] ?? []);
+        unset($new['custom_fields']);
+        \App\Models\ApiRequestLogModel::recordChanges([], $new);
+
+        return $data;
+    }
 
     /**
      * Create/update the matching lead in ElintOm (only when ElintOm is configured).

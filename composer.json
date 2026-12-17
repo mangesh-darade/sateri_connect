@@ -17,6 +17,7 @@
         "ext-openssl": "*",
         "codeigniter4/framework": "^4.7",
         "firebase/php-jwt": "^7.1",
+        "maxmind-db/reader": "^1.15",
         "phpoffice/phpspreadsheet": "^5.9"
     },
     "require-dev": {

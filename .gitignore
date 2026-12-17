@@ -171,3 +171,6 @@ app/Controllers.zip
 
 tools/sateri-agent/logs/
 tools/sateri-agent/*.lock
+
+# IP location database (downloaded, large; see docs)
+writable/geo/*.mmdb

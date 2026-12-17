@@ -71,6 +71,14 @@ class McpController extends BaseV1Controller
         if ($tenant !== '') {
             $headers['X-Tenant-Key'] = $tenant;
         }
+        $headers += \App\Models\ApiRequestLogModel::traceHeaders([
+            'ip'     => \App\Models\ApiRequestLogModel::clientIp($this->request),
+            'ua'     => (string) $this->request->getHeaderLine('User-Agent'),
+            'action' => $name,
+            'target' => \App\Models\ApiRequestLogModel::targetOf((array) ($params['arguments'] ?? [])),
+            'detail' => \App\Models\ApiRequestLogModel::detailOf((array) ($params['arguments'] ?? [])),
+            'rid'    => \App\Models\ApiRequestLogModel::requestId(),
+        ]);
         $result = $catalog->call($name, $tool, (array) ($params['arguments'] ?? []), $headers);
 
         return $this->rpcResult($id, ['isError' => ! $result['ok'], 'content' => [['type' => 'text', 'text' => $result['body']]]]);

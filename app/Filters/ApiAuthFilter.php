@@ -46,6 +46,8 @@ class ApiAuthFilter implements FilterInterface
     public function before(RequestInterface $request, $arguments = null)
     {
         self::$apiKeyCaller = null;
+        \App\Models\ApiRequestLogModel::$capture = false; // a flag left over from an earlier request must not leak into this one
+        \App\Models\ApiRequestLogModel::$changes = [];
 
         if (str_ends_with((string) $request->getUri()->getPath(), 'api/v1/mcp')) {
             // URL-based MCP clients follow this hint to OAuth when they get a 401 (removed again on success in after()).
@@ -236,6 +238,8 @@ class ApiAuthFilter implements FilterInterface
                 'token_name' => (string) ($apiTokenRow['name'] ?? ''),
                 'user_id'    => $userId,
             ];
+            \App\Models\ApiRequestLogModel::$capture = true;
+            \App\Models\ApiRequestLogModel::$changes = [];
 
             return null;
         }
@@ -346,6 +350,17 @@ class ApiAuthFilter implements FilterInterface
             ],
         ]);
 
+        // A call made by the platform MCP (a platform admin token acting as the client's super admin) is logged too.
+        if ((string) ($payload->via ?? '') === 'platform_mcp') {
+            self::$apiKeyCaller = [
+                'token_id'   => 0,
+                'token_name' => mb_substr('Platform MCP: ' . (string) ($payload->tn ?? ''), 0, 150),
+                'user_id'    => $userId,
+            ];
+            \App\Models\ApiRequestLogModel::$capture = true;
+            \App\Models\ApiRequestLogModel::$changes = [];
+        }
+
         return null;
     }
 
@@ -365,15 +380,27 @@ class ApiAuthFilter implements FilterInterface
         // Usage logging must never break the API response.
         try {
             $started = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
-            model(\App\Models\ApiRequestLogModel::class)->insert([
+            $logModel = model(\App\Models\ApiRequestLogModel::class);
+            $who      = $this->callerTrace($request, $logModel);
+            $changes  = $logModel::$changes;
+            $logModel::$capture = false;
+            $logModel::$changes = [];
+            $this->alertOnOddUse($caller, $response->getStatusCode(), $who['ip'], $logModel);
+            $logModel->insert([
                 'token_id'    => $caller['token_id'],
                 'token_name'  => mb_substr($caller['token_name'], 0, 150),
                 'user_id'     => $caller['user_id'],
                 'method'      => strtoupper($request->getMethod()),
                 'endpoint'    => mb_substr((string) $request->getUri()->getPath(), 0, 255),
+                'action'      => $who['action'] !== '' ? mb_substr($who['action'], 0, 120) : null,
+                'target'      => $who['target'] !== '' ? $who['target'] : null,
+                'detail'      => $who['detail'] !== '' ? $who['detail'] : null,
+                'changes'     => $changes !== [] ? mb_substr((string) json_encode($changes, JSON_UNESCAPED_UNICODE), 0, 2000) : null,
+                'request_id'  => $who['rid'] !== '' ? $who['rid'] : null,
                 'status_code' => $response->getStatusCode(),
                 'ip_address'  => $request->getIPAddress(),
-                'user_agent'  => mb_substr((string) $request->getHeaderLine('User-Agent'), 0, 255),
+                'client_ip'   => $who['ip'],
+                'user_agent'  => mb_substr($who['ua'], 0, 255),
                 'duration_ms' => max(0, (int) round((microtime(true) - $started) * 1000)),
                 'created_at'  => date('Y-m-d H:i:s'),
             ]);
@@ -382,6 +409,112 @@ class ApiAuthFilter implements FilterInterface
         }
 
         return null;
+    }
+
+    /**
+     * Tells the admins when a key is used from an IP it never used before, or fails 10 times in a minute.
+     * The first call of a brand new key is not an alert.
+     *
+     * @param array{token_id: int, token_name: string, user_id: int} $caller
+     */
+    protected function alertOnOddUse(array $caller, int $status, string $ip, \App\Models\ApiRequestLogModel $logModel): void
+    {
+        $cache = cache();
+        $token = (int) $caller['token_id'];
+        $name  = (string) $caller['token_name'];
+        // Key ids repeat in every client database, so the cache keys carry the client.
+        $scope = md5((string) \App\Libraries\TenantContext::get() . '|' . db_connect()->getDatabase()) . '_' . $token;
+
+        if ($status >= 400) {
+            $fail_key = 'api_fail_' . $scope;
+            $fails    = (int) $cache->get($fail_key) + 1;
+            $cache->save($fail_key, $fails, 60);
+            if ($fails === 10) {
+                $this->notifyAdmins('API key failing', 'API key "' . $name . '" had 10 failed calls in one minute (last IP ' . $ip . ').');
+            }
+        }
+
+        // An internal address is a proxy, not a caller worth an alert. Platform MCP calls (token 0) have no key of their own.
+        if ($token === 0 || $ip === '' || filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            return;
+        }
+        $seen_key = 'api_ip_' . $scope . '_' . md5($ip);
+        if ($cache->get($seen_key)) {
+            return;
+        }
+        $cache->save($seen_key, 1, 30 * 86400);
+
+        // At most 3 new-IP alerts per key per day, so a caller who keeps changing IP cannot flood the admins.
+        $alert_key = 'api_ip_alerts_' . $scope . '_' . date('Ymd');
+        if ((int) $cache->get($alert_key) >= 3) {
+            return;
+        }
+
+        $used_before = $logModel->where('token_id', $token)->countAllResults();
+        $same_ip     = $used_before === 0 ? 0 : $logModel->where('token_id', $token)->groupStart()->where('client_ip', $ip)->orWhere('ip_address', $ip)->groupEnd()->countAllResults();
+        if ($used_before > 0 && $same_ip === 0) {
+            $cache->save($alert_key, (int) $cache->get($alert_key) + 1, 86400);
+            $this->notifyAdmins('API key used from a new IP', 'API key "' . $name . '" was used from IP ' . $ip . ((string) \App\Libraries\IpLocation::lookup($ip) !== '' ? ' (' . \App\Libraries\IpLocation::lookup($ip) . ')' : '') . ' for the first time.');
+        }
+    }
+
+    protected function notifyAdmins(string $title, string $message): void
+    {
+        $admins = db_connect()->table('users u')
+            ->select('u.id')
+            ->join('roles r', 'r.id = u.role_id')
+            ->whereIn('r.slug', ['admin', 'super-admin'])
+            ->where('u.status', 'active')
+            ->limit(20)
+            ->get()
+            ->getResultArray();
+        foreach ($admins as $admin) {
+            model(\App\Models\NotificationModel::class)->push((int) $admin['id'], $title, $message, 'danger', site_url('settings'));
+        }
+    }
+
+    /**
+     * Who really made the call: the signed trace of the MCP endpoint (its own call to this API), else the request itself.
+     *
+     * @return array{ip: string, ua: string, action: string, target: string, detail: string, rid: string}
+     */
+    protected function callerTrace(RequestInterface $request, \App\Models\ApiRequestLogModel $logModel): array
+    {
+        $trace = $logModel::readTrace($request);
+        if ($trace !== null) {
+            return $trace;
+        }
+
+        $who = [
+            'ip'     => $logModel::clientIp($request),
+            'ua'     => (string) $request->getHeaderLine('User-Agent'),
+            'action' => '',
+            'target' => '',
+            'detail' => '',
+            'rid'    => '',
+        ];
+        $rawBody = (string) $request->getBody();
+        if (strlen($rawBody) > 200000) {
+            $rawBody = ''; // a large body (file upload) is not read for the log
+        }
+        if (strtoupper($request->getMethod()) !== 'GET' && ! str_ends_with(rtrim((string) $request->getUri()->getPath(), '/'), 'api/v1/mcp')) {
+            $body          = json_decode($rawBody, true);
+            $who['detail'] = $logModel::detailOf(is_array($body) ? $body : []);
+        }
+        if (str_ends_with(rtrim((string) $request->getUri()->getPath(), '/'), 'api/v1/mcp')) {
+            $msg = json_decode($rawBody, true);
+            if (is_array($msg)) {
+                $who['action'] = (string) ($msg['method'] ?? '');
+                if ($who['action'] === 'tools/call') {
+                    $who['action'] = (string) ($msg['params']['name'] ?? 'tools/call');
+                    $who['target'] = $logModel::targetOf((array) ($msg['params']['arguments'] ?? []));
+                    $who['detail'] = $logModel::detailOf((array) ($msg['params']['arguments'] ?? []));
+                    $who['rid']    = $logModel::requestId();
+                }
+            }
+        }
+
+        return $who;
     }
 
     protected function isV1Path(RequestInterface $request): bool

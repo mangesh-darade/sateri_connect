@@ -163,7 +163,7 @@ class PlatformMcp extends Controller
         $name    = (string) ($params['name'] ?? '');
         $args    = (array) ($params['arguments'] ?? []);
         $service = new PlatformMcpTokenService();
-        $ip      = $this->request->getIPAddress();
+        $ip      = \App\Models\ApiRequestLogModel::clientIp($this->request);
 
         if ($name === 'clients_list') {
             $service->log($this->token, '', $name, 200, $ip);
@@ -231,6 +231,7 @@ class PlatformMcp extends Controller
                 'tenant' => $clientKey,
                 'exp'    => time() + self::JWT_TTL,
                 'via'    => 'platform_mcp',
+                'tn'     => mb_substr((string) $this->token['name'], 0, 80),
                 'pa'     => (int) $this->token['platform_admin_id'],
             ]);
         } catch (Throwable $e) {
@@ -239,7 +240,15 @@ class PlatformMcp extends Controller
             return $this->toolText($id, false, '{"status":"error","message":"The tool could not reach the service."}');
         }
 
-        $result = $catalog->call($name, $tool, $args, ['Authorization' => 'Bearer ' . $jwt, 'X-Tenant-Key' => $clientKey], true);
+        $headers = ['Authorization' => 'Bearer ' . $jwt, 'X-Tenant-Key' => $clientKey] + \App\Models\ApiRequestLogModel::traceHeaders([
+            'ip'     => $ip,
+            'ua'     => (string) $this->request->getHeaderLine('User-Agent'),
+            'action' => $name,
+            'target' => \App\Models\ApiRequestLogModel::targetOf($args),
+            'detail' => \App\Models\ApiRequestLogModel::detailOf($args),
+            'rid'    => \App\Models\ApiRequestLogModel::requestId(),
+        ]);
+        $result = $catalog->call($name, $tool, $args, $headers, true);
         $service->log($this->token, $clientKey, $name, $result['status'], $ip);
 
         return $this->toolText($id, $result['ok'], $result['body']);
