@@ -16,6 +16,7 @@ $clients = $clients ?? [];
         </div>
     </div>
 
+    <p style="color:var(--pf-muted);font-size:0.8rem;margin:0 0 0.75rem">IP locations are approximate (<a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a>).</p>
     <?php if ($clients === []): ?>
         <div class="platform-empty">
             <strong>No active clients</strong>
@@ -66,7 +67,8 @@ $clients = $clients ?? [];
     function keysHtml(keys) {
         if (!keys.length) return '<span style="color:var(--pf-muted)">No API keys</span>';
         return keys.map(function (k) {
-            return '<div><strong>' + esc(k.name) + '</strong> <span style="color:var(--pf-muted)">· ' + k.calls + ' call' + (k.calls === 1 ? '' : 's') +
+            return '<div><strong>' + esc(k.name) + '</strong> <span style="color:var(--pf-muted)">' + (k.owner ? '· ' + esc(k.owner) : '') + ' · ' + k.calls + ' call' + (k.calls === 1 ? '' : 's') +
+                ' · ' + (k.tools ? k.tools + ' tool' + (k.tools === 1 ? '' : 's') + ' allowed' : 'no tool limit') +
                 (k.ips ? ' · ' + k.ips + ' IP' + (k.ips === 1 ? '' : 's') : '') + '</span></div>';
         }).join('');
     }
@@ -84,6 +86,29 @@ $clients = $clients ?? [];
         return '<button type="button" class="platform-usage-count js-usage-calls" data-key="' + esc(key) + '" data-status="' + status + '" data-date="' + esc(day) + '" data-method="' + esc(method || '') + '" data-endpoint="' + esc(endpoint || '') + '" data-page="1">' + n + ' ' + label + '</button>';
     }
 
+    function toolbar(key, chips) {
+        return '<div class="platform-usage-filters">' + chips +
+            ' <input type="search" class="js-usage-q" data-key="' + esc(key) + '" placeholder="Search user, key, action, IP, device" style="min-width:16rem;padding:0.3rem 0.5rem;border:1px solid var(--pf-line,#d8ded6);border-radius:6px">' +
+            ' <button type="button" class="btn-pf js-usage-search" data-key="' + esc(key) + '"><i class="fas fa-magnifying-glass"></i> Search</button>' +
+            ' <a class="btn-pf" href="' + baseUrl + '/' + encodeURIComponent(key) + '/export"><i class="fas fa-download"></i> Export CSV</a></div>' +
+            '<div class="js-usage-searchbox" data-searchbox="' + esc(key) + '"></div>';
+    }
+
+    function loadSearch(key, q, page) {
+        var box = document.querySelector('[data-searchbox="' + (window.CSS && CSS.escape ? CSS.escape(key) : key) + '"]');
+        if (!box) return;
+        if (!q) { box.innerHTML = ''; return; }
+        box.innerHTML = '<p class="platform-usage-empty"><i class="fas fa-spinner fa-spin"></i> Searching\u2026</p>';
+        fetch(baseUrl + '/' + encodeURIComponent(key) + '/calls?' + new URLSearchParams({ q: q, page: page || 1 }).toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (res) { return res.json(); })
+            .then(function (json) {
+                if (!json.success) { box.innerHTML = '<p class="platform-usage-empty">' + esc(json.message || 'Search failed.') + '</p>'; return; }
+                box.innerHTML = '<p class="platform-usage-empty">' + json.data.total + ' call(s) in the last 30 days matching "' + esc(q) + '"</p>' + callRows(json.data);
+                box.querySelectorAll('.js-usage-page').forEach(function (b) { b.setAttribute('data-search', q); b.setAttribute('data-key', key); });
+            })
+            .catch(function () { box.innerHTML = '<p class="platform-usage-empty">Network error - please retry.</p>'; });
+    }
+
     function reportHtml(key, d, filter) {
         var days = (d.days || []).filter(function (day) {
             if (filter === 'failed') return day.failed > 0;
@@ -95,7 +120,7 @@ $clients = $clients ?? [];
             return '<button type="button" class="btn-pf js-usage-filter' + (filter === name ? ' is-on' : '') + '" data-key="' + esc(key) + '" data-status="' + name + '">' + label + '</button>';
         }).join('');
         if (!days.length) {
-            return '<div class="platform-usage-report"><div class="platform-usage-filters">' + chips + '</div><p class="platform-usage-empty">No ' + (filter === 'failed' ? 'failed' : 'recorded') + ' API calls in the last 30 days.</p></div>';
+            return '<div class="platform-usage-report">' + toolbar(key, chips) + '<p class="platform-usage-empty">No ' + (filter === 'failed' ? 'failed' : 'recorded') + ' API calls in the last 30 days.</p></div>';
         }
         var blocks = days.map(function (day) {
             var apis = day.apis.filter(function (api) {
@@ -113,7 +138,7 @@ $clients = $clients ?? [];
                 '<table class="platform-table"><thead><tr>' + head + '</tr></thead><tbody>' + rows + '</tbody></table>' +
                 '<div class="js-usage-callbox" data-callbox="' + esc(key) + '|' + esc(day.date) + '"></div></section>';
         }).join('');
-        return '<div class="platform-usage-report"><div class="platform-usage-filters">' + chips + '</div>' + blocks + '</div>';
+        return '<div class="platform-usage-report">' + toolbar(key, chips) + blocks + '</div>';
     }
 
     function paint(key) {
@@ -127,14 +152,15 @@ $clients = $clients ?? [];
         var rows = payload.rows.map(function (r) {
             var bad = r.outcome === 'failed';
             return '<tr><td>' + esc(r.created_at) + '</td><td><code>' + esc(r.method) + ' ' + esc(r.endpoint) + '</code></td>' +
+                '<td>' + (r.action ? '<strong>' + esc(r.action) + '</strong>' + (r.via_mcp ? ' <span class="platform-badge">via MCP</span>' : '') + (r.target ? '<br><small>' + esc(r.target) + '</small>' : '') : '-') + (r.changes ? '<br><small><strong>Changed:</strong> ' + esc(r.changes) + '</small>' : '') + (r.detail ? '<br><small style="color:var(--pf-muted)" title="' + esc(r.detail) + '">' + esc(r.detail.length > 70 ? r.detail.slice(0, 70) + '\u2026' : r.detail) + '</small>' : '') + '</td>' +
                 '<td><span class="platform-badge ' + (bad ? 'platform-badge-down' : 'platform-badge-ok') + '">' + (bad ? 'Failed' : 'Ran') + ' ' + r.status_code + '</span></td>' +
-                '<td>' + esc(r.key) + '</td><td>' + esc(r.ip_address) + '</td><td>' + r.duration_ms + ' ms</td></tr>';
+                '<td>' + esc(r.user || '-') + '</td><td>' + esc(r.key) + '</td><td>' + esc(r.device || '-') + '</td><td>' + esc(r.ip_address) + (r.location ? '<br><small style="color:var(--pf-muted)">' + esc(r.location) + '</small>' : '') + (r.new_ip ? ' <span class="platform-badge platform-badge-down" title="First call from this IP with this key">New IP</span>' : '') + '</td><td>' + r.duration_ms + ' ms</td></tr>';
         }).join('');
         var pager = '';
         if (payload.pages > 1) {
             pager = '<div class="platform-usage-pager"><button type="button" class="btn-pf js-usage-page" data-page="' + (payload.page - 1) + '"' + (payload.page <= 1 ? ' disabled' : '') + '>Previous</button><span>' + payload.page + ' / ' + payload.pages + '</span><button type="button" class="btn-pf js-usage-page" data-page="' + (payload.page + 1) + '"' + (payload.page >= payload.pages ? ' disabled' : '') + '>Next</button></div>';
         }
-        return '<table class="platform-table platform-usage-calls"><thead><tr><th>Time</th><th>Actual API</th><th>Result</th><th>API key</th><th>IP</th><th>Time taken</th></tr></thead><tbody>' + rows + '</tbody></table>' + pager;
+        return '<table class="platform-table platform-usage-calls"><thead><tr><th>Time</th><th>Actual API</th><th>Action</th><th>Result</th><th>User</th><th>API key</th><th>Device</th><th>IP</th><th>Time taken</th></tr></thead><tbody>' + rows + '</tbody></table>' + pager;
     }
 
     function loadCalls(btn) {
@@ -270,6 +296,18 @@ $clients = $clients ?? [];
             paint(filter.getAttribute('data-key'));
             return;
         }
+        var search = e.target.closest('.js-usage-search');
+        if (search) {
+            var skey = search.getAttribute('data-key');
+            var input = document.querySelector('.js-usage-q[data-key="' + (window.CSS && CSS.escape ? CSS.escape(skey) : skey) + '"]');
+            loadSearch(skey, input ? input.value.trim() : '', 1);
+            return;
+        }
+        var searchPage = e.target.closest('.js-usage-page[data-search]');
+        if (searchPage && !searchPage.disabled) {
+            loadSearch(searchPage.getAttribute('data-key'), searchPage.getAttribute('data-search'), searchPage.getAttribute('data-page'));
+            return;
+        }
         var calls = e.target.closest('.js-usage-calls, .js-usage-page');
         if (calls && !calls.disabled) {
             loadCalls(calls);
@@ -280,6 +318,11 @@ $clients = $clients ?? [];
         var key = btn.getAttribute('data-key');
         if (openKeys[key]) setOpen(key, false);
         else openReport(key, filters[key] || 'all');
+    });
+
+    document.addEventListener('keydown', function (e) {
+        var q = e.target.closest ? e.target.closest('.js-usage-q') : null;
+        if (q && e.key === 'Enter') loadSearch(q.getAttribute('data-key'), q.value.trim(), 1);
     });
 
     var refresh = document.getElementById('apiUsageRefresh');

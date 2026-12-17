@@ -73,10 +73,20 @@ class PlatformApiUsage extends BaseController
             $logModel = new ApiRequestLogModel();
             $usage    = $logModel->usageByToken(30);
             $keys     = [];
-            foreach ((new ApiTokenModel())->orderBy('id', 'DESC')->findAll(50) as $tk) {
+            $tokens = (new ApiTokenModel())->orderBy('id', 'DESC')->findAll(50);
+            $owners = [];
+            $userIds = array_values(array_unique(array_filter(array_map(static fn (array $t): int => (int) ($t['user_id'] ?? 0), $tokens))));
+            if ($userIds !== []) {
+                foreach (model(\App\Models\UserModel::class)->select('id, name, email')->whereIn('id', $userIds)->findAll() as $u) {
+                    $owners[(int) $u['id']] = (string) (($u['name'] ?? '') !== '' ? $u['name'] : $u['email']);
+                }
+            }
+            foreach ($tokens as $tk) {
                 $use    = $usage[(int) $tk['id']] ?? [];
                 $keys[] = [
                     'name'         => (string) $tk['name'],
+                    'owner'        => (string) ($owners[(int) ($tk['user_id'] ?? 0)] ?? ''),
+                    'tools'        => is_array($abilities = json_decode((string) ($tk['abilities'] ?? ''), true)) && $abilities !== [] ? count($abilities) : 0, // 0 = no limit set
                     'created_at'   => $tk['created_at'] ?? null,
                     'last_used_at' => $tk['last_used_at'] ?? null,
                     'calls'        => (int) ($use['total'] ?? 0),
@@ -114,6 +124,35 @@ class PlatformApiUsage extends BaseController
         }
     }
 
+    /** Short device text from a User-Agent: app or tool name, else "Browser on OS". */
+    protected static function deviceLabel(string $ua): string
+    {
+        if ($ua === '') {
+            return '';
+        }
+        foreach (['openai' => 'ChatGPT', 'chatgpt' => 'ChatGPT', 'claude' => 'Claude', 'postman' => 'Postman', 'curl' => 'curl', 'python' => 'Python script', 'guzzle' => 'PHP script', 'okhttp' => 'Android app'] as $needle => $label) {
+            if (stripos($ua, $needle) !== false) {
+                return $label;
+            }
+        }
+        $os = '';
+        foreach (['Windows' => 'Windows', 'Android' => 'Android', 'iPhone' => 'iPhone', 'iPad' => 'iPad', 'Mac OS X' => 'Mac', 'Linux' => 'Linux'] as $needle => $label) {
+            if (stripos($ua, $needle) !== false) {
+                $os = $label;
+                break;
+            }
+        }
+        $browser = '';
+        foreach (['Edg' => 'Edge', 'OPR' => 'Opera', 'Firefox' => 'Firefox', 'Chrome' => 'Chrome', 'Safari' => 'Safari'] as $needle => $label) {
+            if (stripos($ua, $needle) !== false) {
+                $browser = $label;
+                break;
+            }
+        }
+
+        return $browser !== '' || $os !== '' ? trim($browser . ($os !== '' ? ' on ' . $os : '')) : mb_substr($ua, 0, 60);
+    }
+
     /**
      * GET platform/api-usage/{key}/calls — one page of real calls for a day and API.
      */
@@ -126,9 +165,14 @@ class PlatformApiUsage extends BaseController
             return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => 'Client not found or inactive.']);
         }
 
-        $date = (string) $this->request->getGet('date');
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        $date   = (string) $this->request->getGet('date');
+        $search = trim(mb_substr((string) $this->request->getGet('q'), 0, 100));
+        // A search looks at the last 30 days; without a search a valid day is needed.
+        if ($search === '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
             return $this->response->setStatusCode(422)->setJSON(['success' => false, 'message' => 'Pick a valid day.']);
+        }
+        if ($search !== '') {
+            $date = '';
         }
 
         $status   = (string) ($this->request->getGet('status') ?: 'all');
@@ -139,21 +183,10 @@ class PlatformApiUsage extends BaseController
         $perPage  = 30;
 
         try {
-            $result = (new ApiRequestLogModel())->callsFor($date, $status, $method, $endpoint, $perPage, ($page - 1) * $perPage);
-            $rows   = array_map(static function (array $r): array {
-                $code = (int) ($r['status_code'] ?? 0);
-
-                return [
-                    'created_at'  => $r['created_at'] ?? '',
-                    'key'         => (string) (($r['token_name'] ?? '') !== '' ? $r['token_name'] : ('#' . ($r['token_id'] ?? ''))),
-                    'method'      => (string) ($r['method'] ?? ''),
-                    'endpoint'    => (string) ($r['endpoint'] ?? ''),
-                    'status_code' => $code,
-                    'outcome'     => $code >= 400 ? 'failed' : 'ran',
-                    'ip_address'  => (string) ($r['ip_address'] ?? ''),
-                    'duration_ms' => (int) ($r['duration_ms'] ?? 0),
-                ];
-            }, $result['rows']);
+            $logModel = new ApiRequestLogModel();
+            $result   = $logModel->callsFor($date, $status, $method, $endpoint, $perPage, ($page - 1) * $perPage, $search);
+            $seen     = $logModel->firstSeen($result['rows']);
+            $rows     = array_map(fn (array $r): array => $this->callRow($r, $seen), $result['rows']);
 
             return $this->response->setJSON([
                 'success' => true,
@@ -169,6 +202,96 @@ class PlatformApiUsage extends BaseController
 
             return $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => 'Cannot read this client database.']);
         }
+    }
+
+    /**
+     * GET platform/api-usage/{key}/export — the calls of the last 30 days (or of a search) as a CSV file.
+     */
+    public function export(string $key): ResponseInterface
+    {
+        $repo = new MasterTenantRepository();
+        if ($repo->findActiveTenant($key) === null
+            || ! $repo->platformAdminOwnsTenant((int) session('platform_admin_id'), $key)
+            || ! (new TenantConnection())->apply($key, 'platform')) {
+            return $this->response->setStatusCode(404)->setJSON(['success' => false, 'message' => 'Client not found or inactive.']);
+        }
+
+        $search = trim(mb_substr((string) $this->request->getGet('q'), 0, 100));
+        try {
+            $logModel = new ApiRequestLogModel();
+            $result   = $logModel->callsFor('', 'all', '', '', 5000, 0, $search);
+            $seen     = $logModel->firstSeen($result['rows']);
+        } catch (Throwable $e) {
+            log_message('error', 'Platform API export for {key} failed: {msg}', ['key' => $key, 'msg' => $e->getMessage()]);
+
+            return $this->response->setStatusCode(500)->setJSON(['success' => false, 'message' => 'Cannot read this client database.']);
+        }
+
+        $out = fopen('php://temp', 'w+');
+        fputcsv($out, ['Time', 'Method', 'API', 'Action', 'Record', 'Details', 'Changed', 'Result', 'User', 'API key', 'Device', 'IP', 'Location', 'New IP', 'Time taken (ms)']);
+        foreach ($result['rows'] as $raw) {
+            $r = $this->callRow($raw, $seen);
+            // A cell that starts with = + - @ would run as a formula in Excel.
+            $cells = [$r['created_at'], $r['method'], $r['endpoint'], $r['action'], $r['target'], $r['detail'], $r['changes'], $r['status_code'], $r['user'], $r['key'], $r['device'], $r['ip_address'], $r['location'], $r['new_ip'] ? 'yes' : '', $r['duration_ms']];
+            fputcsv($out, array_map(static fn ($cell): string => preg_match('/^[=+\-@\t\r]/', (string) $cell) === 1 ? "'" . $cell : (string) $cell, $cells));
+        }
+        rewind($out);
+        $csv = (string) stream_get_contents($out);
+        fclose($out);
+
+        return $this->response
+            ->setHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="api-usage-' . preg_replace('/[^A-Za-z0-9_-]/', '', $key) . '-' . date('Ymd') . ($result['total'] > 5000 ? '-latest-5000-of-' . $result['total'] : '') . '.csv"')
+            ->setBody("\xEF\xBB\xBF" . $csv);
+    }
+
+    /** "name: Ravi -> Ravi K; status: active -> blocked" from the stored changes. */
+    protected function changesText(string $json): string
+    {
+        $changes = json_decode($json, true);
+        if (! is_array($changes)) {
+            return '';
+        }
+        $parts = [];
+        foreach ($changes as $field => $pair) {
+            if (is_array($pair) && count($pair) === 2) {
+                $parts[] = $field . ': ' . ($pair[0] !== '' ? $pair[0] : '(empty)') . ' -> ' . ($pair[1] !== '' ? $pair[1] : '(empty)');
+            }
+        }
+
+        return implode('; ', $parts);
+    }
+
+    /**
+     * @param array<string, mixed> $r
+     * @param array<string, int>   $seen first log id of each key + IP pair
+     *
+     * @return array<string, mixed>
+     */
+    protected function callRow(array $r, array $seen): array
+    {
+        $code = (int) ($r['status_code'] ?? 0);
+        $ip   = (string) (($r['client_ip'] ?? '') !== '' ? $r['client_ip'] : ($r['ip_address'] ?? ''));
+
+        return [
+            'created_at'  => $r['created_at'] ?? '',
+            'key'         => (string) (($r['token_name'] ?? '') !== '' ? $r['token_name'] : ('#' . ($r['token_id'] ?? ''))),
+            'method'      => (string) ($r['method'] ?? ''),
+            'endpoint'    => (string) ($r['endpoint'] ?? ''),
+            'status_code' => $code,
+            'outcome'     => $code >= 400 ? 'failed' : 'ran',
+            'ip_address'  => $ip,
+            'location'    => \App\Libraries\IpLocation::lookup($ip),
+            'new_ip'      => $ip !== '' && ($seen[(int) ($r['token_id'] ?? 0) . '|' . $ip] ?? 0) === (int) ($r['id'] ?? -1),
+            'action'      => (string) ($r['action'] ?? ''),
+            'target'      => (string) ($r['target'] ?? ''),
+            'detail'      => (string) ($r['detail'] ?? ''),
+            'changes'     => $this->changesText((string) ($r['changes'] ?? '')),
+            'via_mcp'     => ($r['action'] ?? '') !== '' && ! str_ends_with((string) ($r['endpoint'] ?? ''), '/mcp'),
+            'user'        => (string) (($r['user_name'] ?? '') !== '' ? $r['user_name'] : ($r['user_email'] ?? '')),
+            'device'      => self::deviceLabel((string) ($r['user_agent'] ?? '')),
+            'duration_ms' => (int) ($r['duration_ms'] ?? 0),
+        ];
     }
 
     /**

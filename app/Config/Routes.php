@@ -126,6 +126,7 @@ $routes->group('platform', ['filter' => 'platformAuth'], static function ($route
     $routes->get('api-usage', 'PlatformApiUsage::index');
     $routes->get('api-usage/data', 'PlatformApiUsage::clientsData');
     $routes->get('api-usage/(:segment)/calls', 'PlatformApiUsage::calls/$1');
+    $routes->get('api-usage/(:segment)/export', 'PlatformApiUsage::export/$1');
     $routes->get('api-usage/(:segment)', 'PlatformApiUsage::client/$1');
     $routes->get('schema', 'PlatformSchema::index');
     $routes->post('schema/(:segment)/check', 'PlatformSchema::check/$1', ['filter' => 'csrf']);
