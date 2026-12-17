@@ -106,17 +106,33 @@ class ElintOmSso extends Auth
         if (! MasterTenantRepository::masterConfigured()) {
             return false;
         }
+        // The client that claimed this URL is the owner: connect to it only, not to every client.
+        $owner = (new MasterTenantRepository())->findElintOmOwner($elintom_url);
+        if ($owner !== '' && $connection->apply($owner, 'elintom_sso') && $this->urlMatches($elintom_url)) {
+            return true;
+        }
+
+        $matches = [];
         foreach ((new MasterTenantRepository())->listActiveTenants() as $tenant) {
             $tenant_key = (string) ($tenant['key'] ?? '');
             if ($tenant_key === '' || ! $connection->apply($tenant_key, 'elintom_sso')) {
                 continue;
             }
             if ($this->urlMatches($elintom_url)) {
-                return true;
+                $matches[] = $tenant_key;
             }
         }
 
-        return false;
+        // Same ElintOm URL saved by two clients: do not guess, a wrong guess signs the user in to the wrong client.
+        if (count($matches) !== 1) {
+            if (count($matches) > 1) {
+                log_message('warning', 'ElintOm SSO refused: {url} is saved by {n} clients', ['url' => $elintom_url, 'n' => count($matches)]);
+            }
+
+            return false;
+        }
+
+        return $connection->apply($matches[0], 'elintom_sso');
     }
 
     protected function urlMatches(string $elintom_url): bool

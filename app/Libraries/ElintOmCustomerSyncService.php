@@ -52,10 +52,36 @@ class ElintOmCustomerSyncService
     }
 
     /**
+     * Active AND this client is the only one using this ElintOm. Claims it on first use, so a
+     * duplicate saved before the check existed is stopped for every client but the first.
+     */
+    public function isUsable(): bool
+    {
+        static $checked = [];
+
+        if (! $this->isActive()) {
+            return false;
+        }
+        $tenant_key = (string) TenantContext::get();
+        if (! isset($checked[$tenant_key])) {
+            try {
+                $this->assertNotUsedByAnotherClient([]);
+                $checked[$tenant_key] = true;
+            } catch (RuntimeException $e) {
+                $checked[$tenant_key] = false;
+            }
+        }
+
+        return $checked[$tenant_key];
+    }
+
+    /**
      * @param array<string, mixed> $config
      */
     public function setConfig(array $config): void
     {
+        $this->assertNotUsedByAnotherClient($config);
+
         if (array_key_exists('base_url', $config)) {
             $url = rtrim(trim((string) $config['base_url']), '/');
             $this->settings->set('elintom_base_url', $url, 'elintom', false);
@@ -70,6 +96,31 @@ class ElintOmCustomerSyncService
             if ($key !== '' && ! str_contains($key, '•')) {
                 $this->settings->set('elintom_api_private_key', $key, 'elintom', true);
             }
+        }
+    }
+
+    /**
+     * One ElintOm (domain URL or private key) can be connected to one client only.
+     * Otherwise the leads of one client show up in the contacts of another.
+     *
+     * @param array<string, mixed> $config
+     */
+    public function assertNotUsedByAnotherClient(array $config): void
+    {
+        $tenant_key = (string) TenantContext::get();
+        if ($tenant_key === '' || ! MasterTenantRepository::masterConfigured()) {
+            return;
+        }
+
+        $saved = $this->getConfig();
+        $url   = array_key_exists('base_url', $config) ? (string) $config['base_url'] : $saved['base_url'];
+        $key   = $saved['private_key'];
+        if (array_key_exists('private_key', $config) && (string) $config['private_key'] !== '' && ! str_contains((string) $config['private_key'], '•')) {
+            $key = (string) $config['private_key'];
+        }
+
+        if (! (new MasterTenantRepository())->claimElintOm($tenant_key, $url, $key)) {
+            throw new RuntimeException('This ElintOm URL or API key is already connected to another client. Use the ElintOm of this client only.');
         }
     }
 
@@ -102,6 +153,9 @@ class ElintOmCustomerSyncService
     {
         if (! $this->isActive()) {
             throw new RuntimeException('ElintOm integration is inactive. Turn it on in Settings > ElintOm POS.');
+        }
+        if (! $this->isUsable()) {
+            throw new RuntimeException('This ElintOm URL or API key is already connected to another client. Sync is stopped.');
         }
 
         // Customers pull is off: sync is leads <-> contacts only (see pullLeads / ElintOmLeadPushService::pushAll).

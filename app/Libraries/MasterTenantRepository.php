@@ -1062,6 +1062,109 @@ class MasterTenantRepository
         }
     }
 
+    /** Lower case, no scheme, no "www.", no trailing slash: http://Localhost/ElintOm/ = localhost/elintom */
+    public static function normalizeElintOmUrl(string $url): string
+    {
+        $url = strtolower(trim($url));
+        $url = preg_replace('#^https?://#', '', $url);
+        $url = preg_replace('#^www\.#', '', (string) $url);
+
+        return rtrim((string) $url, '/');
+    }
+
+    /** Key of the client that claimed this ElintOm URL, or '' when nobody did. */
+    public function findElintOmOwner(string $url): string
+    {
+        try {
+            $this->ensureElintOmRoutesTable();
+            $row = $this->db()->table('tenant_elintom_routes')->where('url_norm', self::normalizeElintOmUrl($url))->get()->getRowArray();
+        } catch (Throwable $e) {
+            return '';
+        }
+
+        return is_array($row) ? (string) $row['tenant_key'] : '';
+    }
+
+    /**
+     * One ElintOm (domain URL or Api3 private key) can belong to one client only.
+     * Saves the claim of this client; false when another active client already uses the same URL or key.
+     */
+    public function claimElintOm(string $tenantKey, string $url, string $privateKey): bool
+    {
+        $tenantKey = strtolower(trim($tenantKey));
+        $url       = self::normalizeElintOmUrl($url);
+        $keyHash   = $privateKey !== '' ? hash('sha256', $privateKey) : null;
+        if ($tenantKey === '') {
+            return true;
+        }
+
+        try {
+            $this->ensureElintOmRoutesTable();
+            $db  = $this->db();
+            $now = date('Y-m-d H:i:s');
+
+            if ($url === '' && $keyHash === null) {
+                $db->table('tenant_elintom_routes')->where('tenant_key', $tenantKey)->delete();
+
+                return true;
+            }
+
+            $builder = $db->table('tenant_elintom_routes')->where('tenant_key !=', $tenantKey)->groupStart();
+            if ($url !== '') {
+                $builder->where('url_norm', $url);
+            }
+            if ($keyHash !== null) {
+                $builder->orWhere('key_hash', $keyHash);
+            }
+            $others = $builder->groupEnd()->get()->getResultArray();
+            foreach ($others as $other) {
+                if ($this->findActiveTenant((string) $other['tenant_key']) !== null) {
+                    log_message('warning', 'ElintOm already used by client {owner}; refusing claim for {key}.', ['owner' => $other['tenant_key'], 'key' => $tenantKey]);
+
+                    return false;
+                }
+                $db->table('tenant_elintom_routes')->where('id', (int) $other['id'])->delete(); // owner is gone
+            }
+
+            $row   = ['url_norm' => $url !== '' ? $url : null, 'key_hash' => $keyHash, 'updated_at' => $now];
+            $mine  = $db->table('tenant_elintom_routes')->where('tenant_key', $tenantKey)->get()->getRowArray();
+            if (is_array($mine)) {
+                return (bool) $db->table('tenant_elintom_routes')->where('id', (int) $mine['id'])->update($row);
+            }
+
+            return (bool) $db->table('tenant_elintom_routes')->insert($row + ['tenant_key' => $tenantKey, 'created_at' => $now]);
+        } catch (Throwable $e) {
+            log_message('error', 'MasterTenantRepository::claimElintOm failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return false; // fail closed
+        }
+    }
+
+    public function ensureElintOmRoutesTable(): void
+    {
+        static $ready = false;
+        if ($ready) {
+            return;
+        }
+
+        $db = $this->db();
+        if (! $db->tableExists('tenant_elintom_routes')) {
+            $db->query('CREATE TABLE `tenant_elintom_routes` (
+                `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `tenant_key` VARCHAR(64) NOT NULL,
+                `url_norm` VARCHAR(191) NULL,
+                `key_hash` CHAR(64) NULL,
+                `created_at` DATETIME NULL,
+                `updated_at` DATETIME NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `tenant_elintom_routes_tenant` (`tenant_key`),
+                UNIQUE KEY `tenant_elintom_routes_url` (`url_norm`),
+                UNIQUE KEY `tenant_elintom_routes_key` (`key_hash`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci');
+        }
+        $ready = true;
+    }
+
     /** True when a tenant row already points at this database on this server. */
     public function databaseInUse(string $hostname, int $port, string $database, string $exceptKey = ''): bool
     {

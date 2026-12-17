@@ -90,7 +90,7 @@ class ElintOmLeadPushService
      */
     public function push(array $contact): void
     {
-        if (! (new ElintOmCustomerSyncService())->isActive()) {
+        if (! (new ElintOmCustomerSyncService())->isUsable()) {
             return;
         }
 
@@ -135,7 +135,7 @@ class ElintOmLeadPushService
      */
     public function pushAll(): array
     {
-        if (! (new ElintOmCustomerSyncService())->isActive()) {
+        if (! (new ElintOmCustomerSyncService())->isUsable()) {
             return ['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0];
         }
 

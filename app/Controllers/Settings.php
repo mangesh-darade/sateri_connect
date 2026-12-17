@@ -310,6 +310,16 @@ class Settings extends BaseController
         $metaWebhookSync = null;
 
         try {
+            // Refuse a duplicate ElintOm before any other setting of this save is written.
+            if (in_array($section, ['all', 'elintom'], true)) {
+                $elintomCheck = ['base_url' => trim((string) $this->request->getPost('elintom_base_url'))];
+                $elintomKey   = trim((string) $this->request->getPost('elintom_api_private_key'));
+                if ($elintomKey !== '' && ! str_contains($elintomKey, '•')) {
+                    $elintomCheck['private_key'] = $elintomKey;
+                }
+                (new \App\Libraries\ElintOmCustomerSyncService($settings))->assertNotUsedByAnotherClient($elintomCheck);
+            }
+
             if (in_array($section, ['all', 'email', 'provider'], true)) {
                 $emailProviderPost = strtolower(trim((string) $this->request->getPost('email_provider')));
                 if ($emailProviderPost === '') {
@@ -1041,7 +1051,11 @@ class Settings extends BaseController
             if ($key !== '' && ! str_contains($key, '•')) {
                 $payload['private_key'] = $key;
             }
-            $svc->setConfig($payload);
+            try {
+                $svc->setConfig($payload);
+            } catch (\RuntimeException $e) {
+                return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
+            }
         }
 
         $result = (new \App\Libraries\ElintOmCustomerSyncService())->testConnection();
