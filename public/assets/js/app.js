@@ -657,7 +657,6 @@
             document.title = LiveNotif.titleBase;
             LiveNotif.stopTitleFlash();
         }
-        LiveNotif.setInboxBadges(count);
     };
 
     LiveNotif.pulseBadge = function () {
@@ -893,6 +892,9 @@
                 }
             }
             LiveNotif.setBadge(data.unread_count || 0);
+            if (typeof data.unread_chats !== 'undefined') {
+                LiveNotif.setInboxBadges(data.unread_chats);
+            }
             if (Array.isArray(data.items)) {
                 LiveNotif.renderList(data.items);
             }

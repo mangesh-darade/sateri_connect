@@ -33,6 +33,20 @@ class Notifications extends BaseController
         $unread = $model->enrichForUi($model->getUnreadForUser($uid, $limit));
         $count  = $model->countUnreadForUser($uid);
 
+        // Team Inbox badge = chats with unread messages (not the notification count).
+        $unreadChats = 0;
+        if (function_exists('can') && can('chat.view')) {
+            try {
+                $unreadChats = (int) db_connect()->table('conversations cv')
+                    ->join('contacts c', 'c.id = cv.contact_id')
+                    ->where('cv.unread_count >', 0)
+                    ->where('c.deleted_at', null)
+                    ->countAllResults();
+            } catch (\Throwable) {
+                $unreadChats = 0;
+            }
+        }
+
         $fresh = [];
         if ($sinceId > 0) {
             $fresh = $model->enrichForUi(
@@ -54,6 +68,7 @@ class Notifications extends BaseController
 
         return $this->jsonResponse(true, [
             'unread_count' => $count,
+            'unread_chats' => $unreadChats,
             'items'        => $unread,
             'fresh'        => $fresh,
             'max_id'       => $maxId,

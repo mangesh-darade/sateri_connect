@@ -42,6 +42,38 @@ body.layout-fixed .main-sidebar.elint-sidebar {
     flex-direction: column !important;
     overflow: hidden !important;
 }
+.elint-account-brand {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--elint-border);
+    background: #fff;
+}
+.elint-account-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    object-fit: contain;
+    flex: 0 0 44px;
+}
+.elint-account-initials {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #1a5f66;
+    color: #fff;
+    font-weight: 700;
+    font-size: 1rem;
+}
+.elint-account-name {
+    font-weight: 600;
+    font-size: 1.1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 body.layout-fixed .main-sidebar.elint-sidebar > .elint-menu-search {
     flex: 0 0 auto !important;
     height: var(--header-h, 58px);

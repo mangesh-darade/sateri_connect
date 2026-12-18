@@ -277,6 +277,13 @@ $inboxSubtitle = (string) ($inboxSubtitle ?? 'WABA Number');
             </select>
         </div>
         <div class="chat-filter-group">
+            <label class="form-label small fw-semibold">Last message date</label>
+            <div class="d-flex gap-2">
+                <input type="date" class="form-control form-control-sm" id="chatFilterDateFrom" aria-label="From date">
+                <input type="date" class="form-control form-control-sm" id="chatFilterDateTo" aria-label="To date">
+            </div>
+        </div>
+        <div class="chat-filter-group">
             <label class="form-label small fw-semibold">Filter by assignee</label>
             <select class="form-select form-select-sm" id="chatFilterAssigneeSelect">
                 <option value="all">All assignees</option>

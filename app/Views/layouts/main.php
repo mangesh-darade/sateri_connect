@@ -308,9 +308,49 @@
         $userRole  = (string) ($user['role_name'] ?? session('role_name') ?? 'Member');
         $userEmail = (string) ($user['email'] ?? session('user_email') ?? '');
         $userAvatar = (string) ($user['avatar'] ?? base_url('assets/img/avatar.png'));
-        $inboxBadge = (int) ($notifCount ?? 0);
+        // Team Inbox badge = number of chats with unread messages (same as the "Unread" count in the chat list).
+        $inboxBadge = 0;
+        try {
+            if (function_exists('can') && can('chat.view')) {
+                $inboxBadge = (int) db_connect()->table('conversations cv')
+                    ->join('contacts c', 'c.id = cv.contact_id')
+                    ->where('cv.unread_count >', 0)
+                    ->where('c.deleted_at', null)
+                    ->countAllResults();
+            }
+        } catch (\Throwable) {
+            $inboxBadge = 0;
+        }
         $mobileNavTabs = [];
+
+        // Account (workspace) name and logo, so it is clear which account this app belongs to.
+        $brandName = '';
+        $brandLogo = function_exists('setting_asset_url') ? setting_asset_url('site_logo') : '';
+        try {
+            $brandKey = (string) (\App\Libraries\TenantContext::get() ?? '');
+            if ($brandKey !== '' && \App\Libraries\MasterTenantRepository::masterConfigured()) {
+                $brandTenant = (new \App\Libraries\MasterTenantRepository())->findTenant($brandKey);
+                $brandName   = trim((string) ($brandTenant['name'] ?? ''));
+            }
+        } catch (\Throwable) {
+            $brandName = '';
+        }
+        if ($brandName === '') {
+            $brandName = trim((string) ($waName ?? ''));
+        }
+        if ($brandName === '') {
+            $brandName = 'My account';
+        }
+        $brandInitials = strtoupper(mb_substr(preg_replace('/[^\p{L}\p{N}]/u', '', $brandName), 0, 2));
         ?>
+        <div class="elint-account-brand" title="<?= esc($brandName) ?>">
+            <?php if ($brandLogo !== ''): ?>
+                <img src="<?= esc($brandLogo) ?>" class="elint-account-logo" alt="<?= esc($brandName) ?>">
+            <?php else: ?>
+                <span class="elint-account-logo elint-account-initials"><?= esc($brandInitials) ?></span>
+            <?php endif; ?>
+            <span class="elint-account-name"><?= esc($brandName) ?></span>
+        </div>
         <div class="elint-menu-search">
             <i data-lucide="search" class="elint-menu-search-icon" aria-hidden="true"></i>
             <input type="search" id="sidebarMenuSearch" class="elint-menu-search-input" placeholder="Search menu..." aria-label="Search menu" autocomplete="off">

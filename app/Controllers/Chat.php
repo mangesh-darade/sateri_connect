@@ -301,6 +301,16 @@ class Chat extends BaseController
                 ContactListFilter::applyAttribute($builder, $contactFilter['attr_key'], $contactFilter['attr_op'], $contactFilter['attr_value']);
             }
 
+            // Date filter on the last message of the chat (whole days, from and to included).
+            $dateFrom = trim((string) ($this->request->getGet('date_from') ?? ''));
+            $dateTo   = trim((string) ($this->request->getGet('date_to') ?? ''));
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+                $builder->where('cv.last_message_at >=', $dateFrom . ' 00:00:00');
+            }
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+                $builder->where('cv.last_message_at <=', $dateTo . ' 23:59:59');
+            }
+
             if ($search !== '') {
                 $builder->groupStart()
                     ->like('c.name', $search)

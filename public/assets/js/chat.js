@@ -675,7 +675,9 @@
             tag_id: (Chat.extraFilters || {}).tag_id || '',
             attr_key: (Chat.extraFilters || {}).attr_key || '',
             attr_op: (Chat.extraFilters || {}).attr_op || '',
-            attr_value: (Chat.extraFilters || {}).attr_value || ''
+            attr_value: (Chat.extraFilters || {}).attr_value || '',
+            date_from: (Chat.extraFilters || {}).date_from || '',
+            date_to: (Chat.extraFilters || {}).date_to || ''
         }).done(function (res) {
             var list = extractList(res).map(normalizeConversation);
             if (Chat.scopeFilter === 'assigned') {
@@ -1305,7 +1307,9 @@
                 tag_id: $('#chatFilterTagSelect').val() || '',
                 attr_key: $('#chatFilterAttrKey').val() || '',
                 attr_op: $('#chatFilterAttrOp').val() || '',
-                attr_value: $('#chatFilterAttrValue').val() || ''
+                attr_value: $('#chatFilterAttrValue').val() || '',
+                date_from: $('#chatFilterDateFrom').val() || '',
+                date_to: $('#chatFilterDateTo').val() || ''
             };
             Chat.scopeFilter = Chat.unreadOnly ? 'unread' : (Chat.assigneeFilter === 'unassigned' ? 'unassigned' : (Chat.inboxStatus === 'all' ? 'all' : Chat.inboxStatus));
 
