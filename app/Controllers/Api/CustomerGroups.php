@@ -214,6 +214,9 @@ class CustomerGroups extends BaseApiController
         }
 
         $attached = $tagModel->attachContact($id, $contactId);
+        if ($attached) {
+            \App\Libraries\TagTrigger::fire($contactId, [$id], 'api');
+        }
 
         (new ActivityLogger())->log(
             $created ? 'create' : 'update',

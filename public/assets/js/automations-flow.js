@@ -983,7 +983,7 @@
             html += '<label>Webhook token</label><input class="form-control insp" data-k="token" value="' + esc(d.token || '') + '" placeholder="secret token">';
             html += '<label>Optional secret</label><input class="form-control insp" data-k="secret" value="' + esc(d.secret || '') + '">';
             if (Flow.meta.webhook_base) {
-                html += inspHint('POST to ' + Flow.meta.webhook_base + '/{token}');
+                html += inspHint('POST JSON to ' + Flow.meta.webhook_base + '/' + (d.token || '{token}') + (Flow.meta.webhook_query || '') + '. Use a token of 8 or more letters and digits.');
             } else {
                 html += inspHint('Each automation can listen on a unique webhook token.');
             }

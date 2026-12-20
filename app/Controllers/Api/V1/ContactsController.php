@@ -134,6 +134,7 @@ class ContactsController extends BaseV1Controller
             }
 
             $assignedTags = [];
+            $newTagIds    = [];
             if (is_array($tagsInput) && $tagsInput !== []) {
                 $tagModel = model(TagModel::class);
                 $db = \Config\Database::connect();
@@ -169,11 +170,14 @@ class ContactsController extends BaseV1Controller
                                 'contact_id' => $contactId,
                                 'tag_id'     => $tId,
                             ]);
+                            $newTagIds[] = $tId;
                         }
                         $assignedTags[] = $tag['name'];
                     }
                 }
             }
+
+            \App\Libraries\TagTrigger::fire((int) $contactId, $newTagIds, 'api');
 
             // Trigger Automation Engine Events
             try {

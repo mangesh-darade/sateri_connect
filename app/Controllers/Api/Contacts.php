@@ -89,7 +89,18 @@ class Contacts extends BaseApiController
         }
 
         if (! empty($input['tag_ids']) && is_array($input['tag_ids'])) {
-            $model->syncTags((int) $id, array_map('intval', $input['tag_ids']));
+            \App\Libraries\TagTrigger::fire((int) $id, $model->syncTags((int) $id, array_map('intval', $input['tag_ids'])), 'api');
+        }
+
+        try {
+            service('automationEngine')->processTrigger('contact_created', [
+                'contact_id' => (int) $id,
+                'contact'    => $model->find((int) $id),
+                'source'     => 'api',
+                'channel'    => 'whatsapp',
+            ]);
+        } catch (\Throwable $e) {
+            log_message('error', 'contact_created trigger (API create) failed: {msg}', ['msg' => $e->getMessage()]);
         }
 
         return $this->respondSuccess($model->getWithTags((int) $id), 'Contact created.', 201);
@@ -254,7 +265,20 @@ class Contacts extends BaseApiController
         }
 
         if (! empty($input['tag_ids']) && is_array($input['tag_ids'])) {
-            $model->syncTags($contactId, array_map('intval', $input['tag_ids']));
+            \App\Libraries\TagTrigger::fire($contactId, $model->syncTags($contactId, array_map('intval', $input['tag_ids'])), 'api');
+        }
+
+        if ($created) {
+            try {
+                service('automationEngine')->processTrigger('contact_created', [
+                    'contact_id' => $contactId,
+                    'contact'    => $model->find($contactId),
+                    'source'     => 'api',
+                    'channel'    => 'whatsapp',
+                ]);
+            } catch (\Throwable $e) {
+                log_message('error', 'contact_created trigger (API upsert) failed: {msg}', ['msg' => $e->getMessage()]);
+            }
         }
 
         return [
@@ -302,7 +326,7 @@ class Contacts extends BaseApiController
         }
 
         if (isset($input['tag_ids']) && is_array($input['tag_ids'])) {
-            $model->syncTags($id, array_map('intval', $input['tag_ids']));
+            \App\Libraries\TagTrigger::fire($id, $model->syncTags($id, array_map('intval', $input['tag_ids'])), 'api');
         }
 
         return $this->respondSuccess($model->getWithTags($id), 'Contact updated.');

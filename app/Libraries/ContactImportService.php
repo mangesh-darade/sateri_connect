@@ -17,6 +17,8 @@ class ContactImportService
 {
     public const MAX_BYTES = 5 * 1024 * 1024;
     public const MAX_ROWS  = 20000;
+    /** Most new contacts of one import that start "New contact" automations. */
+    public const CONTACT_CREATED_TRIGGER_LIMIT = 500;
     public const MAX_ZIP_BYTES = 25 * 1024 * 1024;
     public const MAX_BATCH_FILES = 50;
 
@@ -522,6 +524,19 @@ class ContactImportService
         fclose($handle);
         @unlink($path);
         $model->skipElintOmPush = false;
+
+        // New contacts start their "New contact" automations once, in this request (no HTTP calls).
+        // Capped, so a huge file cannot start thousands of flows at once.
+        if ($newIds !== []) {
+            $engine = service('automationEngine');
+            foreach (array_slice($newIds, 0, self::CONTACT_CREATED_TRIGGER_LIMIT) as $newId) {
+                try {
+                    $engine->processTrigger('contact_created', ['contact_id' => $newId, 'source' => 'import', 'channel' => 'whatsapp']);
+                } catch (\Throwable $e) {
+                    log_message('error', 'contact_created trigger for imported contact {id} failed: {msg}', ['id' => $newId, 'msg' => $e->getMessage()]);
+                }
+            }
+        }
 
         // Only when the tenant enabled automatic opt-in requests (once per contact).
         $consentRequested = 0;

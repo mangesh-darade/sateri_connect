@@ -15,6 +15,21 @@ use Throwable;
  */
 class AutomationEngine
 {
+    /** HTTP step limits: seconds to wait and bytes of the response that are read. */
+    public const HTTP_MAX_TIMEOUT    = 15;
+    public const HTTP_MAX_BODY_BYTES = 1048576;
+
+    /** An automation can start another one (tag added, ...). The chain stops at this depth. */
+    public const MAX_TRIGGER_DEPTH = 3;
+
+    private static int $depth = 0;
+
+    /** How many automations are running inside each other right now (0 = none). */
+    public static function triggerDepth(): int
+    {
+        return self::$depth;
+    }
+
     protected AutomationModel $automations;
     protected AutomationRuleModel $rules;
     protected ContactModel $contacts;
@@ -180,6 +195,16 @@ class AutomationEngine
      */
     public function runAutomation(int $automationId, array $context = []): void
     {
+        self::$depth++;
+        try {
+            $this->runAutomationSteps($automationId, $context);
+        } finally {
+            self::$depth--;
+        }
+    }
+
+    protected function runAutomationSteps(int $automationId, array $context): void
+    {
         $context['automation_id'] = $automationId;
         $context = $this->enrichContactContext($context);
 
@@ -220,7 +245,7 @@ class AutomationEngine
             }
 
             $actionType = $this->normalizeActionType((string) ($current['action_type'] ?? ''));
-            unset($context['_action_failed'], $context['_http_status'], $context['_stop_automation'], $context['_await_reply']);
+            unset($context['_action_failed'], $context['_http_status'], $context['_stop_automation'], $context['_await_reply'], $context['_await_images'], $context['_paused_for_images']);
             try {
                 $this->executeAction($actionType, $config, $context);
             } catch (Throwable $ae) {
@@ -236,6 +261,8 @@ class AutomationEngine
             if (! empty($context['_stop_automation'])) {
                 if (! empty($context['_await_reply'])) {
                     $this->scheduleAwaitReply($automationId, $current, $context);
+                } elseif (! empty($context['_await_images'])) {
+                    $this->scheduleAwaitImages($automationId, $current, $context);
                 } elseif (empty($context['_delay_scheduled']) && ! empty($context['_delayed_until'])) {
                     $this->scheduleDelayedResume(
                         $automationId,
@@ -325,7 +352,7 @@ class AutomationEngine
             }
 
             $actionType = $this->normalizeActionType((string) ($current['action_type'] ?? ''));
-            unset($context['_action_failed'], $context['_http_status'], $context['_stop_automation'], $context['_delay_scheduled'], $context['_await_reply']);
+            unset($context['_action_failed'], $context['_http_status'], $context['_stop_automation'], $context['_delay_scheduled'], $context['_await_reply'], $context['_await_images'], $context['_paused_for_images']);
             try {
                 $this->executeAction($actionType, $config, $context);
             } catch (Throwable $ae) {
@@ -340,6 +367,8 @@ class AutomationEngine
             if (! empty($context['_stop_automation'])) {
                 if (! empty($context['_await_reply'])) {
                     $this->scheduleAwaitReply($automationId, $current, $context);
+                } elseif (! empty($context['_await_images'])) {
+                    $this->scheduleAwaitImages($automationId, $current, $context);
                 } elseif (empty($context['_delay_scheduled']) && ! empty($context['_delayed_until'])) {
                     $this->scheduleDelayedResume($automationId, $current, $context, (string) $context['_delayed_until']);
                 }
@@ -469,6 +498,8 @@ class AutomationEngine
             'not_equals', 'neq', '!=' => ! $this->looseEquals($actual, $expected),
             'contains' => is_string($actual) && is_string($expected)
                 && str_contains(mb_strtolower((string) $actual), mb_strtolower((string) $expected)),
+            'contains_word' => is_string($actual) && is_string($expected)
+                && KeywordMatcher::matches((string) $actual, (string) $expected, 'contains'),
             'not_contains' => is_string($actual) && is_string($expected)
                 && ! str_contains(mb_strtolower((string) $actual), mb_strtolower((string) $expected)),
             'starts_with' => is_string($actual) && is_string($expected)
@@ -496,7 +527,7 @@ class AutomationEngine
     {
         return match ($preset) {
             'message_contains' => [
-                'operator' => 'contains',
+                'operator' => 'contains_word',
                 'field'    => 'content',
                 'value'    => $config['value'] ?? '',
             ] + $config,
@@ -506,7 +537,7 @@ class AutomationEngine
                 'value'    => $config['value'] ?? '',
             ] + $config,
             'caption_contains' => [
-                'operator' => 'contains',
+                'operator' => 'contains_word',
                 'field'    => 'content',
                 'value'    => $config['value'] ?? '',
             ] + $config,
@@ -630,7 +661,10 @@ class AutomationEngine
                         'text' => $prompt,
                     ], null, (int) ($config['priority'] ?? 3));
                 }
+                // Pause the flow here: it continues when enough images arrived (handleAwaitedImage) or on timeout.
                 $context['_paused_for_images'] = true;
+                $context['_await_images']      = true;
+                $context['_stop_automation']   = true;
                 break;
 
             case 'delay':
@@ -1299,6 +1333,131 @@ class AutomationEngine
     }
 
     /**
+     * "Collect images" step: wait for the customer's pictures. The job is closed by handleAwaitedImage
+     * (enough images) or by processAwaitingTimeouts.
+     *
+     * @param array<string, mixed> $collectRule
+     * @param array<string, mixed> $context
+     */
+    protected function scheduleAwaitImages(int $automationId, array $collectRule, array $context): void
+    {
+        $db        = db_connect();
+        $contactId = (int) ($context['contact_id'] ?? 0);
+        if ($contactId <= 0 || ! $db->tableExists('automation_delayed_jobs')) {
+            return;
+        }
+        $config  = $this->decodeJson($collectRule['config'] ?? null);
+        $minutes = min(10080, max(1, (int) ($config['timeout_minutes'] ?? 1440)));
+        $now     = date('Y-m-d H:i:s');
+
+        $db->table('automation_delayed_jobs')
+            ->where('contact_id', $contactId)
+            ->where('status', 'awaiting_images')
+            ->update(['status' => 'cancelled', 'updated_at' => $now]);
+
+        $ctx = $context;
+        unset($ctx['_stop_automation'], $ctx['_await_images'], $ctx['_paused_for_images'], $ctx['_delayed_until'], $ctx['_delay_scheduled'], $ctx['_action_failed'], $ctx['_current_rule']);
+        $ctx['_images_wanted'] = max(1, (int) ($config['count'] ?? $config['max_images'] ?? 1));
+        $ctx['images']         = [];
+
+        $db->table('automation_delayed_jobs')->insert([
+            'automation_id'  => $automationId,
+            'contact_id'     => $contactId,
+            'resume_rule_id' => (int) $collectRule['id'],
+            'context_json'   => json_encode($ctx),
+            'run_at'         => date('Y-m-d H:i:s', time() + $minutes * 60),
+            'status'         => 'awaiting_images',
+            'created_at'     => $now,
+            'updated_at'     => $now,
+        ]);
+    }
+
+    /**
+     * Inbound image for a contact whose flow waits at "Collect images". Counts it; when enough images
+     * arrived the flow continues with {{images}} and {{image_count}}. Returns true when the image was consumed.
+     *
+     * @param array{message_id?: int, media_id?: string, media_url?: string} $inbound
+     */
+    public function handleAwaitedImage(int $contactId, array $inbound): bool
+    {
+        $db = db_connect();
+        if ($contactId <= 0 || ! $db->tableExists('automation_delayed_jobs')) {
+            return false;
+        }
+        $job = $db->table('automation_delayed_jobs')
+            ->where('contact_id', $contactId)
+            ->where('status', 'awaiting_images')
+            ->where('run_at >', date('Y-m-d H:i:s'))
+            ->orderBy('id', 'DESC')
+            ->get(1)
+            ->getRowArray();
+        if (! is_array($job)) {
+            return false;
+        }
+
+        $jobId = (int) $job['id'];
+        $db->table('automation_delayed_jobs')->where('id', $jobId)->where('status', 'awaiting_images')
+            ->update(['status' => 'processing', 'updated_at' => date('Y-m-d H:i:s')]);
+        if ($db->affectedRows() !== 1) {
+            return false;
+        }
+
+        try {
+            $context = $this->decodeJson($job['context_json'] ?? null);
+            $images  = is_array($context['images'] ?? null) ? $context['images'] : [];
+            $images[] = array_filter([
+                'message_id' => (int) ($inbound['message_id'] ?? 0),
+                'media_id'   => (string) ($inbound['media_id'] ?? ''),
+                'media_url'  => (string) ($inbound['media_url'] ?? ''),
+            ], static fn ($v) => $v !== '' && $v !== 0);
+            $context['images']      = $images;
+            $context['image_count'] = count($images);
+            $wanted = max(1, (int) ($context['_images_wanted'] ?? 1));
+
+            if (count($images) < $wanted) {
+                $db->table('automation_delayed_jobs')->where('id', $jobId)->update([
+                    'context_json' => json_encode($context),
+                    'status'       => 'awaiting_images',
+                    'updated_at'   => date('Y-m-d H:i:s'),
+                ]);
+
+                return true;
+            }
+
+            $db->table('automation_delayed_jobs')->where('id', $jobId)->update(['status' => 'done', 'updated_at' => date('Y-m-d H:i:s')]);
+            $this->clearImageMarker($contactId);
+            $context['contact_id']    = $contactId;
+            $context['automation_id'] = (int) $job['automation_id'];
+            $rule = $this->rules->find((int) $job['resume_rule_id']);
+            if (is_array($rule)) {
+                $this->continueAfter((int) $job['automation_id'], $rule, $rule['next_on_true'] ?? null, $context);
+            }
+        } catch (Throwable $e) {
+            $db->table('automation_delayed_jobs')->where('id', $jobId)->update(['status' => 'failed', 'updated_at' => date('Y-m-d H:i:s')]);
+            log_message('error', 'Collect images job #{id} failed: {msg}', ['id' => $jobId, 'msg' => $e->getMessage()]);
+        }
+
+        return true;
+    }
+
+    /** The old "waiting for images" note kept on the contact's custom fields is removed when the wait ends. */
+    protected function clearImageMarker(int $contactId): void
+    {
+        $contact = $this->contacts->find($contactId);
+        if (! is_array($contact)) {
+            return;
+        }
+        $fields = $contact['custom_fields'] ?? [];
+        if (is_string($fields)) {
+            $fields = json_decode($fields, true);
+        }
+        if (is_array($fields) && isset($fields['_await_images'])) {
+            unset($fields['_await_images']);
+            $this->contacts->update($contactId, ['custom_fields' => $fields]);
+        }
+    }
+
+    /**
      * Inbound message for a contact with an open Ask question: validate, save to the attribute,
      * and continue on the chosen option's branch. Returns true when the message was consumed.
      *
@@ -1584,7 +1743,7 @@ class AutomationEngine
             return 0;
         }
         $jobs = $db->table('automation_delayed_jobs')
-            ->where('status', 'awaiting_reply')
+            ->whereIn('status', ['awaiting_reply', 'awaiting_images'])
             ->where('run_at <=', date('Y-m-d H:i:s'))
             ->orderBy('run_at', 'ASC')
             ->limit(50)
@@ -1594,7 +1753,7 @@ class AutomationEngine
         $count = 0;
         foreach ($jobs as $job) {
             $jobId = (int) $job['id'];
-            $db->table('automation_delayed_jobs')->where('id', $jobId)->where('status', 'awaiting_reply')
+            $db->table('automation_delayed_jobs')->where('id', $jobId)->where('status', $job['status'])
                 ->update(['status' => 'processing', 'updated_at' => date('Y-m-d H:i:s')]);
             if ($db->affectedRows() !== 1) {
                 continue;
@@ -1606,6 +1765,10 @@ class AutomationEngine
                     $context = $this->decodeJson($job['context_json'] ?? null);
                     $context['contact_id'] = (int) $job['contact_id'];
                     $context['_ask_timed_out'] = true;
+                    if ($job['status'] === 'awaiting_images') {
+                        $context['_images_timed_out'] = true;
+                        $this->clearImageMarker((int) $job['contact_id']);
+                    }
                     unset($context['_ask_tries']);
                     $this->continueAfter((int) $job['automation_id'], $rule, $rule['next_on_false'], $context);
                 }
@@ -1936,6 +2099,7 @@ class AutomationEngine
                     'contact_id' => $contactId,
                     'tag_id'     => $tagId,
                 ]);
+                TagTrigger::fire($contactId, [$tagId], 'automation');
             }
         } else {
             $db->table('contact_tags')
@@ -1988,17 +2152,21 @@ class AutomationEngine
      */
     protected function httpRequest(array $config, array &$context): void
     {
-        $url    = $this->interpolate((string) ($config['url'] ?? ''), $context);
-        $method = strtoupper((string) ($config['method'] ?? 'POST'));
-        if ($url === '') {
+        $template = trim((string) ($config['url'] ?? ''));
+        $method   = strtoupper((string) ($config['method'] ?? 'POST'));
+        if ($template === '') {
             throw new RuntimeException('webhook_call/http_request requires url.');
         }
 
+        // Only the path and query may hold {{placeholders}} (URL-encoded); the host is fixed by the workflow author.
+        // https is required unless the setting automation_http_allow_insecure is 1.
+        $url = $this->safeHttpUrl($template, $context);
         // A workflow author must not be able to reach the server's own network (loopback, private ranges,
         // cloud metadata) through this node, and the response can be saved into contact attributes.
-        if (! $this->isPublicHttpUrl($url)) {
+        $ips = $url !== null ? $this->publicHostIps($url) : null;
+        if ($url === null || $ips === null) {
             $context['_action_failed'] = true;
-            log_message('warning', 'Automation HTTP blocked: URL is not a public http(s) address ({url}).', ['url' => mb_substr($url, 0, 200)]);
+            log_message('warning', 'Automation HTTP blocked: URL is not an allowed public https address ({url}).', ['url' => mb_substr($template, 0, 200)]);
 
             return;
         }
@@ -2006,10 +2174,23 @@ class AutomationEngine
         $body = $this->buildWebhookBody($config, $context);
         $headers = $this->normalizeWebhookHeaders($config, $context);
 
+        $curlOptions = [
+            // Stop a download that grows past the cap, even when the server sends no Content-Length.
+            CURLOPT_NOPROGRESS       => false,
+            CURLOPT_PROGRESSFUNCTION => static fn ($resource, $dlTotal, $dlNow): int => $dlNow > self::HTTP_MAX_BODY_BYTES ? 1 : 0,
+        ];
+        // Connect to the address that was just checked, so a DNS answer that changes cannot point at an internal host.
+        $host = (string) parse_url($url, PHP_URL_HOST);
+        if ($ips !== [] && filter_var($host, FILTER_VALIDATE_IP) === false) {
+            $port = (int) (parse_url($url, PHP_URL_PORT) ?: (str_starts_with(strtolower($url), 'https') ? 443 : 80));
+            $curlOptions[CURLOPT_RESOLVE] = [$host . ':' . $port . ':' . $ips[0]];
+        }
+
         $client = Services::curlrequest([
-            'timeout'         => min(30, max(1, (int) ($config['timeout'] ?? 15))),
+            'timeout'         => min(self::HTTP_MAX_TIMEOUT, max(1, (int) ($config['timeout'] ?? self::HTTP_MAX_TIMEOUT))),
             'http_errors'     => false,
             'allow_redirects' => false, // a redirect could point back at an internal address
+            'curl'            => $curlOptions,
         ], null, null, false);
 
         $options = ['headers' => $headers];
@@ -2031,7 +2212,7 @@ class AutomationEngine
             $context['_action_failed'] = $status < 200 || $status >= 300;
 
             if (! empty($config['saveVariables']) || ! empty($config['savedAttributes'])) {
-                $this->persistWebhookResponse($config, $context, (string) $response->getBody());
+                $this->persistWebhookResponse($config, $context, mb_strcut((string) $response->getBody(), 0, self::HTTP_MAX_BODY_BYTES));
             }
         } catch (Throwable $e) {
             $context['_action_failed'] = true;
@@ -2044,33 +2225,83 @@ class AutomationEngine
      */
     protected function isPublicHttpUrl(string $url): bool
     {
+        return $this->publicHostIps($url) !== null;
+    }
+
+    /**
+     * Addresses of the URL's host when every one of them is public (not private, loopback, link-local,
+     * reserved or cloud metadata). null = blocked. [] = a development-only local name that is allowed.
+     *
+     * @return list<string>|null
+     */
+    protected function publicHostIps(string $url): ?array
+    {
         $parts = parse_url(trim($url));
         if (! is_array($parts) || ! isset($parts['scheme'], $parts['host']) || ! in_array(strtolower((string) $parts['scheme']), ['http', 'https'], true)) {
-            return false;
+            return null;
         }
         $host = strtolower(trim((string) $parts['host'], '[]'));
         if ($host === '') {
-            return false;
+            return null;
         }
         $isLocalName = $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal');
         if ($isLocalName) {
-            return ENVIRONMENT === 'development';
+            return ENVIRONMENT === 'development' ? [] : null;
         }
 
-        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : (array) (@gethostbynamel($host) ?: []);
+        $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : array_values((array) (@gethostbynamel($host) ?: []));
         if ($ips === []) {
-            return false;
+            return null;
         }
         foreach ($ips as $ip) {
             if (ENVIRONMENT === 'development' && in_array($ip, ['127.0.0.1', '::1'], true)) {
                 continue;
             }
+            // 0.0.0.0 and the 169.254.0.0/16 metadata range are covered by the reserved-range flag.
             if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return $ips;
+    }
+
+    /**
+     * Final URL of an HTTP step, or null when the template is not allowed:
+     * no placeholder in the host, no user info, https unless automation_http_allow_insecure = 1.
+     * Placeholders in the path and query are URL-encoded.
+     *
+     * @param array<string, mixed> $context
+     */
+    protected function safeHttpUrl(string $template, array $context): ?string
+    {
+        if (preg_match('#^(https?)://([^/?\#]*)(.*)$#is', trim($template), $m) !== 1) {
+            return null;
+        }
+        [$scheme, $authority, $rest] = [strtolower($m[1]), $m[2], $m[3]];
+        if ($authority === '' || str_contains($authority, '{{') || str_contains($authority, '@')) {
+            return null;
+        }
+        if ($scheme === 'http' && ! $this->httpInsecureAllowed()) {
+            return null;
+        }
+
+        $rest = (string) preg_replace_callback('/\{\{\s*([\w.]+)\s*\}\}/', function (array $match) use ($context): string {
+            $value = $this->resolveField($match[1], $context);
+
+            return is_scalar($value) ? rawurlencode((string) $value) : '';
+        }, $rest);
+
+        return $scheme . '://' . $authority . $rest;
+    }
+
+    protected function httpInsecureAllowed(): bool
+    {
+        try {
+            return (string) service('settingsService')->get('automation_http_allow_insecure', '0') === '1';
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**

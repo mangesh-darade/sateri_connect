@@ -102,6 +102,8 @@ class Filters extends BaseFilters
                     'data-deletion',
                     'api',
                     'api/*',
+                    'hooks',
+                    'hooks/*',
                     'oauth/register',
                     'oauth/token',
                     'platform-oauth/register',

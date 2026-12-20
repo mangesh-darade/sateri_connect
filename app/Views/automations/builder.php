@@ -247,6 +247,7 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
         'label' => $d['label'], 'type' => $d['type'], 'options' => $d['options'],
     ], $attributeDefs ?? []),
     'webhook_base' => rtrim(site_url('webhooks/automation'), '/'),
+    'webhook_query' => (string) (\App\Libraries\TenantContext::get() ?? '') !== '' ? '?t=' . rawurlencode((string) \App\Libraries\TenantContext::get()) : '',
     'fb_app_id' => (string) ($fbAppId ?? ''),
     'fb_version' => (string) ($fbVersion ?? 'v21.0'),
     'fb_config_id' => (string) ($fbConfigId ?? ''),

@@ -463,12 +463,21 @@ class ContactModel extends Model
     /**
      * @param list<int> $tagIds
      */
-    public function syncTags(int $contactId, array $tagIds): void
+    /**
+     * Makes the contact's tags exactly $tagIds.
+     *
+     * @return list<int> the tags the contact did not have before (for the tag_added trigger)
+     */
+    public function syncTags(int $contactId, array $tagIds): array
     {
+        $before = array_map('intval', array_column(
+            $this->db->table('contact_tags')->select('tag_id')->where('contact_id', $contactId)->get()->getResultArray(),
+            'tag_id'
+        ));
         $this->db->table('contact_tags')->where('contact_id', $contactId)->delete();
 
         if ($tagIds === []) {
-            return;
+            return [];
         }
 
         $rows = [];
@@ -480,5 +489,7 @@ class ContactModel extends Model
         }
 
         $this->db->table('contact_tags')->insertBatch($rows);
+
+        return array_values(array_diff(array_map('intval', array_unique($tagIds)), $before));
     }
 }

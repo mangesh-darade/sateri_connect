@@ -471,7 +471,7 @@ class Contacts extends BaseController
 
         $tagIds = $this->request->getPost('tag_ids') ?? $this->request->getPost('tags') ?? [];
         $tagIds = array_map('intval', (array) $tagIds);
-        $model->syncTags($id, $tagIds);
+        \App\Libraries\TagTrigger::fire($id, $model->syncTags($id, $tagIds), 'panel');
 
         if (is_array($customFields)) {
             $before = is_array($contact['custom_fields'] ?? null) ? $contact['custom_fields'] : (json_decode((string) ($contact['custom_fields'] ?? ''), true) ?: []);
@@ -612,7 +612,7 @@ class Contacts extends BaseController
 
         foreach ($ids as $contactId) {
             if ($mode === 'replace') {
-                $model->syncTags($contactId, $tagIds);
+                \App\Libraries\TagTrigger::fire($contactId, $model->syncTags($contactId, $tagIds), 'bulk');
                 continue;
             }
 
@@ -635,6 +635,7 @@ class Contacts extends BaseController
                         'contact_id' => $contactId,
                         'tag_id'     => $tagId,
                     ]);
+                    \App\Libraries\TagTrigger::fire($contactId, [$tagId], 'bulk');
                 }
             }
         }
