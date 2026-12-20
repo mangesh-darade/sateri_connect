@@ -123,7 +123,7 @@ class WorkspaceController extends BaseV1Controller
         if ($keyword === '' || mb_strlen($keyword) > 191) {
             return $this->respondError('keyword is required (max 191 characters).', 422);
         }
-        if (! in_array($matchType, ['exact', 'contains', 'starts_with'], true)) {
+        if (! in_array($matchType, ['exact', 'contains', 'contains_any', 'starts_with'], true)) {
             return $this->respondError('match_type must be exact, contains or starts_with.', 422);
         }
         if ($content === '') {

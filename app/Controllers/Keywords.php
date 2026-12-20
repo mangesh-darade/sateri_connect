@@ -83,7 +83,7 @@ class Keywords extends BaseController
 
         $rules = [
             'keyword'       => 'required|max_length[191]',
-            'match_type'    => 'required|in_list[exact,contains,starts_with]',
+            'match_type'    => 'required|in_list[exact,contains,contains_any,starts_with]',
             'response_type' => 'permit_empty|max_length[50]',
         ];
 
@@ -167,7 +167,7 @@ class Keywords extends BaseController
 
         $rules = [
             'keyword'    => 'required|max_length[191]',
-            'match_type' => 'required|in_list[exact,contains,starts_with]',
+            'match_type' => 'required|in_list[exact,contains,contains_any,starts_with]',
         ];
 
         if (! $this->validate($rules)) {

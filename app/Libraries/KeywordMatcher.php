@@ -12,10 +12,11 @@ namespace App\Libraries;
  * - exact:       whole message equals a keyword            ("hi"  → hi ✓, hi mangesh ✗)
  * - starts_with: message begins with a keyword as a word   ("hi mangesh" ✓, "hindi" ✗)
  * - contains:    keyword appears as a whole word/phrase    ("ok hi there" ✓, "this" ✗)
+ * - contains_any: keyword appears anywhere, also inside a word ("this" ✓ for "his"), the old behaviour
  */
 class KeywordMatcher
 {
-    public const TYPES = ['exact' => 'Exact', 'contains' => 'Contains', 'starts_with' => 'Starts with'];
+    public const TYPES = ['exact' => 'Exact', 'contains' => 'Contains (whole word)', 'contains_any' => 'Contains (anywhere, also inside words)', 'starts_with' => 'Starts with'];
 
     public static function matches(string $message, string $keywords, string $matchType = 'exact'): bool
     {
@@ -67,6 +68,7 @@ class KeywordMatcher
         return match ($matchType) {
             'starts_with' => preg_match('/^' . $kw . $word . '/u', $text) === 1,
             'contains'    => preg_match('/(?<![\p{L}\p{N}])' . $kw . $word . '/u', $text) === 1,
+            'contains_any' => str_contains($text, $keyword),
             default       => false,
         };
     }
