@@ -32,6 +32,29 @@ class Ads extends BaseController
         ]);
     }
 
+    /** Lead cost per campaign: Meta spend against the leads that arrived and answered. */
+    public function leadCost(): string|ResponseInterface
+    {
+        if ($denied = $this->requirePermission('ads.view')) {
+            return $denied;
+        }
+
+        $to   = (string) $this->request->getGet('to');
+        $from = (string) $this->request->getGet('from');
+        $to   = preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) === 1 ? $to : date('Y-m-d');
+        $from = preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) === 1 ? $from : date('Y-m-d', strtotime($to . ' -29 days'));
+        if ($from > $to) {
+            [$from, $to] = [$to, $from];
+        }
+
+        return $this->render('ads/lead_cost', [
+            'pageTitle' => 'Lead cost',
+            'from'      => $from,
+            'to'        => $to,
+            'rows'      => (new \App\Libraries\LeadCostReport())->build($from, $to),
+        ]);
+    }
+
     public function create(): string|ResponseInterface
     {
         if ($denied = $this->requirePermission('ads.create')) {

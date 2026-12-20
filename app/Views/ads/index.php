@@ -8,6 +8,7 @@ $badges      = ['draft' => 'secondary', 'paused' => 'warning', 'active' => 'succ
 ?>
 
 <?= $this->section('header_actions') ?>
+<a href="<?= site_url('ads/lead-cost') ?>" class="btn btn-outline-secondary btn-sm me-1"><i class="fas fa-chart-line me-1"></i> Lead cost</a>
 <?php if ($canSettings): ?>
     <a href="<?= site_url('ads/settings') ?>" class="btn btn-outline-secondary btn-sm me-1"><i class="fas fa-cog me-1"></i> Ad settings</a>
 <?php endif; ?>
