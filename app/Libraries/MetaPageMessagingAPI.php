@@ -41,6 +41,44 @@ class MetaPageMessagingAPI
         $this->graphBaseUrl    = rtrim((string) ($meta['graph_base_url'] ?? 'https://graph.facebook.com'), '/');
     }
 
+    /**
+     * Work as one of the connected Pages (meta_pages), e.g. the Page a lead or message came from.
+     * Returns false when this client has no such Page; the default Page from Settings stays in use then.
+     * The Page of Settings is the default, so single-Page clients behave as before.
+     */
+    public function usePage(string $pageId): bool
+    {
+        $pageId = trim($pageId);
+        if ($pageId === '' || $pageId === $this->pageId) {
+            return $pageId !== '';
+        }
+
+        try {
+            $db = db_connect();
+            if (! $db->tableExists('meta_pages')) {
+                return false;
+            }
+            $page = model(\App\Models\MetaPageModel::class)->findByPageId($pageId);
+        } catch (Throwable $e) {
+            log_message('warning', 'Page lookup failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return false;
+        }
+        if ($page === null || ($page['status'] ?? 'active') !== 'active' || (string) ($page['access_token'] ?? '') === '') {
+            return false;
+        }
+
+        $this->pageId          = $pageId;
+        $this->pageAccessToken = (string) $page['access_token'];
+
+        return true;
+    }
+
+    public function currentPageId(): string
+    {
+        return $this->pageId;
+    }
+
     public function isConfigured(): bool
     {
         return $this->pageAccessToken !== '' && $this->pageId !== '';
@@ -111,6 +149,24 @@ class MetaPageMessagingAPI
             $detail = trim((string) ($appSub['error'] ?? $appSub['detail'] ?? 'leadgen app subscribe failed'));
             throw new RuntimeException($detail !== '' ? $detail : 'Could not subscribe Page leadgen on the Meta app.');
         }
+    }
+
+    /**
+     * True when the Page is subscribed to the "leadgen" field, so every lead form on the Page
+     * (including forms created later) is delivered to the webhook.
+     */
+    public function isLeadgenSubscribed(): bool
+    {
+        $this->ensureConfigured();
+
+        $current = $this->request('GET', $this->pageId . '/subscribed_apps');
+        foreach ((array) ($current['data'] ?? []) as $row) {
+            if (is_array($row) && in_array('leadgen', (array) ($row['subscribed_fields'] ?? []), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

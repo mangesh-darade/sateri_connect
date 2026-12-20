@@ -270,20 +270,30 @@ class FacebookLeadConnectService
             $pageName = $this->safeLabel((string) $pageRow['name'], $pageId);
         }
 
-        $settings = new SettingsService();
-        $payload  = [
-            'page_id'           => $pageId,
-            'page_access_token' => $pageToken,
-        ];
-        if ($businessId !== '' && $businessId !== 'profile') {
-            $this->assertId($businessId, 'Portfolio');
-            $payload['business_id'] = $businessId;
+        // Every connected Page is kept in meta_pages. The first one is also the default Page in Settings
+        // (Messenger / Instagram replies, the Page test); connecting another Page does not replace it.
+        model(\App\Models\MetaPageModel::class)->savePage($pageId, $pageName, $pageToken, null);
+
+        $settings      = new SettingsService();
+        $defaultPageId = trim((string) $settings->get('meta_page_id', ''));
+        if ($defaultPageId === '' || $defaultPageId === $pageId) {
+            $payload = [
+                'page_id'           => $pageId,
+                'page_access_token' => $pageToken,
+            ];
+            if ($businessId !== '' && $businessId !== 'profile') {
+                $this->assertId($businessId, 'Portfolio');
+                $payload['business_id'] = $businessId;
+            }
+            $settings->setMetaConfig($payload);
         }
-        $settings->setMetaConfig($payload);
 
         $warning = '';
         try {
-            (new MetaPageMessagingAPI())->ensureLeadgenSubscription();
+            $pageApi = new MetaPageMessagingAPI();
+            $pageApi->usePage($pageId); // subscribe this Page, not only the default one
+            $pageApi->ensureLeadgenSubscription();
+            model(\App\Models\MetaPageModel::class)->markSubscribed($pageId);
         } catch (Throwable $e) {
             $warning = 'Page saved, but the lead webhook could not be subscribed yet. ' . $e->getMessage();
             log_message('warning', 'Facebook lead page subscribe failed: {msg}', ['msg' => $e->getMessage()]);

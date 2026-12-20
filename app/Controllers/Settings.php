@@ -146,6 +146,13 @@ class Settings extends BaseController
             'emailProvider' => $emailProvider,
             'cheerio'   => $cheerioDisplay,
             'meta'      => $metaDisplay,
+            'fbLead'    => $this->fbLeadConfig(),
+            'securityChecks' => (new \App\Libraries\SecurityChecks())->run(),
+            'unsignedWebhooks' => [
+                'canEdit'     => $this->canEditUnsignedWebhooks(),
+                'allowed'     => (string) service('settingsService')->get('webhook_allow_unsigned', '0') === '1',
+                'production'  => ENVIRONMENT === 'production',
+            ],
             'embeddedSignup' => $embeddedSignup,
             'sendgrid'  => $sendGridDisplay,
             'ses'       => $sesDisplay,
@@ -496,6 +503,11 @@ class Settings extends BaseController
                         $pageApi = new \App\Libraries\MetaPageMessagingAPI();
                         if ($pageApi->isConfigured()) {
                             $pageApi->ensureLeadgenSubscription();
+                            // The default Page is also kept in the list of connected Pages.
+                            $freshMeta = $settings->getMetaConfig();
+                            $pageModel = model(\App\Models\MetaPageModel::class);
+                            $pageModel->savePage((string) $freshMeta['page_id'], '', (string) $freshMeta['page_access_token'], (string) ($freshMeta['instagram_account_id'] ?? ''));
+                            $pageModel->markSubscribed((string) $freshMeta['page_id']);
                         }
                     } catch (\Throwable $e) {
                         log_message('warning', 'Facebook Lead Ads subscribe skipped: {msg}', ['msg' => $e->getMessage()]);
@@ -511,6 +523,22 @@ class Settings extends BaseController
                     $settings->set('webhook_public_base', $publicBase, 'whatsapp');
                     $settings->syncWebhookHostRoute($publicBase);
                 }
+            }
+
+            // Accept unsigned webhooks: only a platform admin may change it, and it never works in production.
+            if (in_array($section, ['all', 'webhooks'], true)
+                && $this->canEditUnsignedWebhooks()
+                && $this->request->getPost('webhook_allow_unsigned_present') !== null) {
+                $allow = $this->request->getPost('webhook_allow_unsigned') === '1' ? '1' : '0';
+                $settings->set('webhook_allow_unsigned', $allow, 'webhooks');
+                log_activity('update', 'settings', 'Unsigned webhooks ' . ($allow === '1' ? 'allowed' : 'refused'), ['value' => $allow]);
+            }
+
+            // Facebook login also asks for ads_management (ad and campaign name on leads). Only after Meta approved it.
+            if (in_array($section, ['all', 'meta', 'webhooks'], true)
+                && $this->canEditUnsignedWebhooks()
+                && $this->request->getPost('fb_ads_management_present') !== null) {
+                $settings->set('fb_login_ads_management', $this->request->getPost('fb_ads_management') === '1' ? '1' : '0', 'meta');
             }
 
             if (in_array($section, ['all', 'app'], true)) {
@@ -1182,6 +1210,182 @@ class Settings extends BaseController
         }
     }
 
+    /** Platform admin (also while inside a client) only; a client user never changes webhook security. */
+    protected function canEditUnsignedWebhooks(): bool
+    {
+        return (int) session('platform_admin_id') > 0 && ($this->platformMode || (bool) session('platform_impersonating'));
+    }
+
+    /**
+     * @return array{appId: string, version: string, configId: string, adsManagement: bool, canEditScope: bool}
+     */
+    protected function fbLeadConfig(): array
+    {
+        $facebook = new \App\Libraries\FacebookLeadConnectService();
+
+        return [
+            'appId'          => $facebook->appId(),
+            'version'        => $facebook->apiVersion(),
+            'configId'       => $facebook->leadConfigId(),
+            'adsManagement'  => (string) service('settingsService')->get('fb_login_ads_management', '0') === '1',
+            'canEditScope'   => $this->canEditUnsignedWebhooks(),
+        ];
+    }
+
+    /**
+     * Facebook Lead Ads connect (Login with Facebook). Runs inside the current tenant, also when a
+     * platform admin opens a client's settings, so the Page is saved for that client.
+     */
+    public function fbLogin(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        $token = trim((string) $this->request->getPost('access_token'));
+        $code  = trim((string) $this->request->getPost('code'));
+        if ($token === '' && $code === '') {
+            return $this->jsonResponse(false, null, 'Facebook login did not return a token.', [], 422);
+        }
+
+        try {
+            $data = (new \App\Libraries\FacebookLeadConnectService())->start($token, $code, trim((string) $this->request->getPost('redirect_uri')));
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
+        }
+
+        return $this->jsonResponse(true, $data, $data['user_name'] !== '' ? ('Logged in as ' . $data['user_name'] . '. Choose a portfolio.') : 'Facebook profile connected. Choose a portfolio.');
+    }
+
+    /** The Pages this client connected (no tokens). */
+    public function fbPagesList(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.view')) {
+            return $denied;
+        }
+
+        $pages   = model(\App\Models\MetaPageModel::class)->listPages();
+        $default = trim((string) service('settingsService')->get('meta_page_id', ''));
+        foreach ($pages as &$page) {
+            $page['is_default'] = $default === (string) $page['page_id'];
+        }
+        unset($page);
+
+        return $this->jsonResponse(true, ['pages' => $pages]);
+    }
+
+    /** Checks on Meta that each connected Page is subscribed to lead forms. */
+    public function fbPagesCheck(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.view')) {
+            return $denied;
+        }
+
+        $out = [];
+        foreach (model(\App\Models\MetaPageModel::class)->listPages() as $page) {
+            $api = new \App\Libraries\MetaPageMessagingAPI();
+            $row = ['page_id' => (string) $page['page_id'], 'name' => (string) ($page['name'] ?? ''), 'leads' => false, 'error' => ''];
+            try {
+                if ($api->usePage((string) $page['page_id'])) {
+                    $row['leads'] = $api->isLeadgenSubscribed();
+                } else {
+                    $row['error'] = 'No token saved for this Page.';
+                }
+            } catch (\Throwable $e) {
+                $row['error'] = mb_substr($e->getMessage(), 0, 200);
+            }
+            $out[] = $row;
+        }
+
+        return $this->jsonResponse(true, ['pages' => $out]);
+    }
+
+    public function fbRemovePage(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        $pageId = trim((string) $this->request->getPost('page_id'));
+        $model  = model(\App\Models\MetaPageModel::class);
+        $page   = $pageId !== '' ? $model->where('page_id', $pageId)->first() : null;
+        if (! is_array($page)) {
+            return $this->jsonResponse(false, null, 'Page not found.', [], 404);
+        }
+
+        $model->delete((int) $page['id']);
+
+        // If it was the default Page, the next connected Page takes over (or Settings are cleared).
+        $settings = service('settingsService');
+        if (trim((string) $settings->get('meta_page_id', '')) === $pageId) {
+            $next = model(\App\Models\MetaPageModel::class)->where('status', 'active')->orderBy('id', 'ASC')->first();
+            $nextPage = is_array($next) ? model(\App\Models\MetaPageModel::class)->findByPageId((string) $next['page_id']) : null;
+            $settings->setMetaConfig([
+                'page_id'              => $nextPage['page_id'] ?? '',
+                'page_access_token'    => $nextPage['access_token'] ?? '',
+                'instagram_account_id' => $nextPage['instagram_account_id'] ?? '',
+            ]);
+        }
+
+        log_activity('delete', 'settings', 'Removed Facebook Page ' . $pageId, ['page_id' => $pageId]);
+
+        return $this->jsonResponse(true, null, 'Page removed. Leads and messages from it stop arriving here. (Meta keeps the subscription until you remove the app from the Page.)');
+    }
+
+    public function fbAccounts(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        try {
+            $rows = (new \App\Libraries\FacebookLeadConnectService())->adAccounts((string) $this->request->getPost('business_id'));
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
+        }
+
+        return $this->jsonResponse(true, ['accounts' => $rows]);
+    }
+
+    public function fbPages(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        try {
+            $rows = (new \App\Libraries\FacebookLeadConnectService())->pages(
+                (string) $this->request->getPost('business_id'),
+                (string) $this->request->getPost('ad_account_id')
+            );
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
+        }
+
+        return $this->jsonResponse(true, ['pages' => $rows]);
+    }
+
+    public function fbConnect(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        try {
+            $data = (new \App\Libraries\FacebookLeadConnectService())->connectPage(
+                (string) $this->request->getPost('page_id'),
+                (string) $this->request->getPost('business_id'),
+                (string) $this->request->getPost('ad_account_id')
+            );
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
+        }
+
+        log_activity('update', 'settings', 'Connected Facebook lead Page', ['page_id' => (string) ($data['page_id'] ?? '')]);
+
+        return $this->jsonResponse(true, $data, $data['warning'] !== '' ? $data['warning'] : ('Lead page connected: ' . $data['page_name'] . '.'));
+    }
+
     public function testPageMessaging(): ResponseInterface
     {
         if ($denied = $this->guardSettings('settings.view')) {
@@ -1195,10 +1399,18 @@ class Settings extends BaseController
             $id     = (string) ($result['id'] ?? '');
             $ig     = $result['instagram_business_account']['id'] ?? null;
 
+            $leadsOn = false;
+            try {
+                $leadsOn = $api->isLeadgenSubscribed();
+            } catch (\Throwable $e) {
+                log_message('warning', 'Leadgen subscription check failed: {msg}', ['msg' => $e->getMessage()]);
+            }
+
             return $this->jsonResponse(true, $result, 'Page messaging OK'
                 . ($name !== '' ? ': ' . $name : '')
                 . ($id !== '' ? ' (' . $id . ')' : '')
                 . ($ig ? ' · IG linked' : '')
+                . ($leadsOn ? ' · Lead forms: connected (all forms on this Page)' : ' · Lead forms: NOT connected, save the Page settings again')
                 . '.');
         } catch (\Throwable $e) {
             return $this->jsonResponse(false, null, $e->getMessage(), [], 500);

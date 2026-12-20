@@ -98,6 +98,47 @@ class FacebookLeadService
         return true;
     }
 
+    /**
+     * Name of the lead form, shown on the contact. A failed lookup never blocks the lead.
+     */
+    protected function formName(string $formId, string $pageId = ''): string
+    {
+        if (preg_match('/^\d{5,32}$/', $formId) !== 1) {
+            return '';
+        }
+
+        $cacheKey = 'fb_form_name_' . sha1((TenantContext::get() ?? 'default') . ':' . $formId);
+        try {
+            $cached = cache($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return $cached;
+            }
+        } catch (Throwable) {
+            $cacheKey = '';
+        }
+
+        try {
+            $pageApi = new MetaPageMessagingAPI();
+            $pageApi->usePage($pageId);
+            $info = $pageApi->request('GET', $formId, ['fields' => 'name']);
+            $name = trim((string) ($info['name'] ?? ''));
+        } catch (Throwable $e) {
+            log_message('warning', 'Facebook form name lookup failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return '';
+        }
+
+        if ($name !== '' && $cacheKey !== '') {
+            try {
+                cache()->save($cacheKey, $name, 86400);
+            } catch (Throwable) {
+                // cache is only an optimisation
+            }
+        }
+
+        return $name;
+    }
+
     protected function currentTenantHasPage(string $pageId): bool
     {
         try {
@@ -107,7 +148,19 @@ class FacebookLeadService
             return false;
         }
 
-        return $found !== '' && $found === $pageId;
+        if ($found !== '' && $found === $pageId) {
+            return true;
+        }
+
+        // Any of the Pages this client connected (meta_pages); a plain query, so a scan of other clients creates no table.
+        try {
+            $db = db_connect();
+
+            return $db->tableExists('meta_pages')
+                && $db->table('meta_pages')->where('page_id', $pageId)->where('status', 'active')->countAllResults() > 0;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -155,7 +208,9 @@ class FacebookLeadService
 
             try {
                 try {
-                    $lead = (new MetaPageMessagingAPI())->fetchLead($leadId);
+                    $pageApi = new MetaPageMessagingAPI();
+                    $pageApi->usePage($pageId); // the token of the Page the lead came from
+                    $lead = $pageApi->fetchLead($leadId);
                 } catch (Throwable $e) {
                     log_message('error', 'Facebook lead fetch failed: {msg}', ['msg' => $e->getMessage()]);
 
@@ -209,6 +264,7 @@ class FacebookLeadService
         $platform     = strtolower(trim((string) ($lead['platform'] ?? $value['platform'] ?? '')));
         $source       = in_array($platform, ['ig', 'instagram'], true) ? 'Instagram' : 'Facebook';
 
+        $formName   = $this->formName($formId, $pageId);
         $saved      = $this->saveContact(
             $phone,
             $name,
@@ -219,7 +275,9 @@ class FacebookLeadService
             $adName,
             $formId,
             $adId,
-            $source
+            $source,
+            $formName,
+            $campaignId
         );
         $contactId  = (int) ($saved['contact_id'] ?? 0);
         $wasCreated = (bool) ($saved['was_created'] ?? false);
@@ -418,7 +476,9 @@ class FacebookLeadService
         string $adName = '',
         string $formId = '',
         string $adId = '',
-        string $source = 'Facebook'
+        string $source = 'Facebook',
+        string $formName = '',
+        string $campaignId = ''
     ): array {
         if ($phone === '' && $email === '') {
             return ['contact_id' => 0, 'was_created' => false];
@@ -491,6 +551,14 @@ class FacebookLeadService
             if ($formId !== '') {
                 $custom['fb_form_id'] = mb_substr($formId, 0, 100);
             }
+            if ($campaignId !== '') {
+                $custom['fb_campaign_id'] = mb_substr($campaignId, 0, 100);
+            }
+            // Day of the newest lead: the Lead cost report counts leads per day with it.
+            $custom['fb_lead_at'] = date('Y-m-d H:i:s');
+            if ($formName !== '') {
+                $custom['fb_form_name'] = mb_substr($formName, 0, 255);
+            }
             if ($adId !== '') {
                 $custom['fb_ad_id'] = mb_substr($adId, 0, 100);
             }
@@ -522,10 +590,12 @@ class FacebookLeadService
                 $contacts->update($contactId, $updates);
             }
 
-            // Automatically attach "Facebook Lead" customer group (tag)
+            // Automatically attach the "Facebook Lead" or "Instagram Lead" customer group (tag)
             try {
                 $tagModel = model(TagModel::class);
-                $tag      = $tagModel->findOrCreateByName('Facebook Lead', '#1877F2');
+                $tag      = $source === 'Instagram'
+                    ? $tagModel->findOrCreateByName('Instagram Lead', '#E1306C')
+                    : $tagModel->findOrCreateByName('Facebook Lead', '#1877F2');
                 if (! empty($tag['id'])) {
                     $tagModel->attachContact((int) $tag['id'], $contactId);
                 }

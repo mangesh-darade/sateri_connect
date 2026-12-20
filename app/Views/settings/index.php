@@ -411,6 +411,61 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                 </aside>
                             </div>
                         </section>
+
+                        <div class="border rounded p-3 mt-3" id="fbLeadConnect" data-app-id="<?= esc((string) ($fbLead['appId'] ?? '')) ?>" data-config-id="<?= esc((string) ($fbLead['configId'] ?? '')) ?>" data-version="<?= esc((string) ($fbLead['version'] ?? 'v21.0')) ?>" data-ads-management="<?= ! empty($fbLead['adsManagement']) ? '1' : '0' ?>">
+                            <p class="fw-semibold mb-1">Facebook Lead Ads</p>
+                            <p class="small text-muted mb-2">Log in with Facebook and pick the Page. Every lead form on that Page (also forms created later) creates a contact automatically. No workflow needed.</p>
+                            <button type="button" class="btn btn-wa btn-sm js-fb-login"><i class="fab fa-facebook me-1"></i> Login with Facebook</button>
+                            <div class="small text-muted mt-2 js-fb-status">Login, then choose portfolio, ad account and Page.</div>
+                            <?php if (! empty($fbLead['canEditScope'])): ?>
+                                <input type="hidden" name="fb_ads_management_present" value="1">
+                                <div class="form-check form-switch mt-2 small">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="fbAdsManagement" name="fb_ads_management" value="1" <?= ! empty($fbLead['adsManagement']) ? 'checked' : '' ?>>
+                                    <label class="form-check-label" for="fbAdsManagement">Also ask for <code>ads_management</code> at login (ad and campaign name on leads). Switch on only after Meta approved this permission, otherwise login can fail. Not used when a Config ID is set.</label>
+                                </div>
+                            <?php endif; ?>
+                            <div class="mt-3">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <strong class="small">Connected Pages</strong>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm js-fb-check"><i class="fas fa-rotate me-1"></i> Check on Meta</button>
+                                </div>
+                                <div class="small text-muted mt-1 js-fb-pages">Loading...</div>
+                                <div class="small text-muted mt-1">A client can connect several Pages. Log in again and pick another Page to add it. The first Page is the default for Messenger and Instagram replies.</div>
+                            </div>
+                            <div class="row g-2 mt-2">
+                                <div class="col-md-4"><select class="form-select form-select-sm js-fb-portfolio" disabled><option value="">1. Portfolio</option></select></div>
+                                <div class="col-md-4"><select class="form-select form-select-sm js-fb-account" disabled><option value="">2. Ad account</option></select></div>
+                                <div class="col-md-4"><select class="form-select form-select-sm js-fb-page" disabled><option value="">3. Lead Page</option></select></div>
+                            </div>
+                            <?php
+                            $fbApp  = (string) ($fbLead['appId'] ?? '');
+                            $fbPage = (string) ($meta['page_id'] ?? '');
+                            $fbDev  = $fbApp !== '' ? 'https://developers.facebook.com/apps/' . rawurlencode($fbApp) : '';
+                            ?>
+                            <details class="small mt-3">
+                                <summary class="text-muted">How to set up Facebook leads (steps and direct links)</summary>
+                                <ol class="mt-2 mb-2 ps-3">
+                                    <li class="mb-2"><strong>Meta app: add the permissions.</strong> Open the app, then App Review &rarr; Permissions and features. Request Advanced Access for:
+                                        <code>leads_retrieval</code>, <code>pages_manage_ads</code>, <code>pages_manage_metadata</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>business_management</code>, <code>ads_read</code>.
+                                        Request <code>ads_management</code> in the same round: it gives the ad and campaign name on each lead.
+                                        <?php if ($fbDev !== ''): ?><br><a href="<?= esc($fbDev, 'attr') ?>/app-review/permissions/" target="_blank" rel="noopener noreferrer">Open this app: permissions</a><?php else: ?><br><span class="text-muted">Save the Meta App ID first to get the direct link.</span><?php endif; ?>
+                                    </li>
+                                    <li class="mb-2"><strong>Facebook Login for Business (if you use a Config ID).</strong> The permissions of the login come from the configuration, not from this panel. In the app dashboard open Facebook Login for Business &rarr; Configurations, edit the one used here and tick the same permissions (add <code>ads_management</code> only after Meta approved it). Without a Config ID the panel asks for the permissions itself.
+                                        <?php if ($fbDev !== ''): ?><br><a href="<?= esc($fbDev, 'attr') ?>/settings/basic/" target="_blank" rel="noopener noreferrer">Open this app: dashboard</a><?php endif; ?>
+                                    </li>
+                                    <li class="mb-2"><strong>Webhook.</strong> App dashboard &rarr; Webhooks &rarr; object <code>Page</code> &rarr; subscribe to <code>leadgen</code>. The callback URL and verify token are on the Webhooks tab of these Settings.
+                                        <?php if ($fbDev !== ''): ?><br><a href="<?= esc($fbDev, 'attr') ?>/webhooks/" target="_blank" rel="noopener noreferrer">Open this app: webhooks</a><?php endif; ?>
+                                    </li>
+                                    <li class="mb-2"><strong>App mode and verification.</strong> Switch the app to Live and finish Business Verification. In Development mode only people with a role in the app can connect.</li>
+                                    <li class="mb-2"><strong>Client side.</strong> The Facebook user who logs in must be an admin of the Page (or have "Manage leads" access). Then use "Login with Facebook" above and pick the Page. Every form on it, also new ones, creates contacts.
+                                        <br><a href="https://business.facebook.com/latest/instant_forms/forms<?= $fbPage !== '' ? '?asset_id=' . esc($fbPage, 'url') : '' ?>" target="_blank" rel="noopener noreferrer" class="js-fb-forms-link">Open this Page: lead forms</a>
+                                    </li>
+                                    <li><strong>Test.</strong> Send a test lead with Meta's free tool, then check Contacts. Press "Test Page Messaging" to see "Lead forms: connected".
+                                        <br><a href="https://developers.facebook.com/tools/lead-ads-testing" target="_blank" rel="noopener noreferrer">Open the test lead tool</a>
+                                    </li>
+                                </ol>
+                            </details>
+                        </div>
                     </div>
 
                     <div class="tab-pane fade" id="tabGoLive" role="tabpanel">
@@ -484,6 +539,15 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                             <div class="small text-muted mb-2">Required for inbound replies &amp; delivery status</div>
                                             <code class="small"><?= esc($webhook['callback_url'] ?? site_url('webhooks')) ?></code>
                                         </div>
+                                        <?php $secNo = 7; foreach (($securityChecks ?? []) as $sc): ?>
+                                        <div class="list-group-item d-flex justify-content-between align-items-start">
+                                            <div>
+                                                <div class="fw-semibold"><?= $secNo++ ?>. <?= esc($sc['label']) ?></div>
+                                                <div class="small text-muted"><?= esc($sc['detail']) ?></div>
+                                            </div>
+                                            <span class="badge <?= $sc['ok'] ? 'text-bg-success' : 'text-bg-danger' ?>"><?= $sc['ok'] ? 'OK' : 'Fix' ?></span>
+                                        </div>
+                                        <?php endforeach; ?>
                                     </div>
                                     <div class="settings-panel-foot">
                                         <button type="button" class="btn btn-wa" id="btnRefreshGoLive"><i class="fas fa-sync"></i> Refresh checklist</button>
@@ -906,6 +970,23 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                             Customer message → <strong><?= $isWhMeta ? 'Meta' : 'External' ?></strong> → this webhook URL → <a href="<?= site_url('chat') ?>">Live Chat</a>.
                             Localhost needs ngrok HTTPS. Active provider: <code><?= esc($whProvider) ?></code>
                         </div>
+
+                        <?php $uw = $unsignedWebhooks ?? []; ?>
+                        <?php if (! empty($uw['allowed']) || ! empty($uw['canEdit'])): ?>
+                            <div class="alert alert-danger border settings-note" id="unsignedWebhookBox">
+                                <strong>Unsigned webhooks</strong><br>
+                                When this is on, anyone who knows the webhook URL can post fake messages and leads. Keep it off on every server. It never works when the environment is production<?= ! empty($uw['production']) ? ' (this server is production, so it is ignored)' : '' ?>.
+                                <?php if (! empty($uw['canEdit'])): ?>
+                                    <input type="hidden" name="webhook_allow_unsigned_present" value="1">
+                                    <div class="form-check form-switch mt-2">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="webhookAllowUnsigned" name="webhook_allow_unsigned" value="1" <?= ! empty($uw['allowed']) ? 'checked' : '' ?>>
+                                        <label class="form-check-label" for="webhookAllowUnsigned">Accept unsigned webhooks (testing only)</label>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="mt-2"><strong>Currently on.</strong> Ask the platform admin to switch it off.</div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
 
                         <div class="settings-steps" id="webhookSetupWizard"
                              data-setup-url="<?= esc($settingsBase) ?>/setup-webhook"
@@ -2423,4 +2504,5 @@ $(function () {
     });
 });
 </script>
+<script src="<?= base_url('assets/js/settings-facebook-leads.js') ?>"></script>
 <?= $this->endSection() ?>
