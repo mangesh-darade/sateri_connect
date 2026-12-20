@@ -84,6 +84,34 @@ final class LocalMediaUrl
         return self::SAMPLE_TYPES[strtolower($m[2])] ?? null;
     }
 
+    private const PUBLIC_TTL_SECONDS = 3600;
+
+    /**
+     * Link that Meta (Instagram / Messenger) can download without a login: file name, expiry and an
+     * HMAC-SHA256 signature over "file|exp". Valid for one hour.
+     */
+    public static function signedPublicUrl(string $file, int $ttlSeconds = self::PUBLIC_TTL_SECONDS, ?int $now = null): string
+    {
+        $file = basename($file);
+        $exp  = ($now ?? time()) + $ttlSeconds;
+
+        return site_url('media/public/' . rawurlencode($file)) . '?exp=' . $exp . '&sig=' . self::publicSignature($file, $exp);
+    }
+
+    public static function publicLinkValid(string $file, int $exp, string $sig, ?int $now = null): bool
+    {
+        if ($file === '' || $file !== basename($file) || $exp < ($now ?? time()) || $sig === '') {
+            return false;
+        }
+
+        return hash_equals(self::publicSignature($file, $exp), $sig);
+    }
+
+    private static function publicSignature(string $file, int $exp): string
+    {
+        return hash_hmac('sha256', $file . '|' . $exp, hash('sha256', 'media-public|' . (string) config('Encryption')->key, true));
+    }
+
     private static function sampleSecret(): string
     {
         return hash('sha256', 'template-sample|' . (string) config('Encryption')->key, true);

@@ -27,24 +27,10 @@ class Media extends BaseController
             return $this->jsonResponse(false, null, 'No valid file uploaded.', [], 422);
         }
 
-        $allowed = [
-            'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-            'application/pdf',
-            'audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/mp4',
-            'video/mp4', 'video/3gpp',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/msword',
-            'text/plain', 'text/csv',
-        ];
-
         $mime = $file->getMimeType();
-        if (! in_array($mime, $allowed, true)) {
-            return $this->jsonResponse(false, null, 'File type not allowed: ' . $mime, [], 422);
-        }
-
-        $maxBytes = 16 * 1024 * 1024; // 16MB
-        if ($file->getSize() > $maxBytes) {
-            return $this->jsonResponse(false, null, 'File exceeds 16MB limit.', [], 422);
+        $problem = \App\Libraries\MediaPolicy::check((string) $mime, (int) $file->getSize());
+        if ($problem !== null) {
+            return $this->jsonResponse(false, null, $problem, [], 422);
         }
 
         if (! is_dir($this->uploadPath)) {
@@ -138,6 +124,34 @@ class Media extends BaseController
             ->setHeader('Content-Type', $types[$ext])
             ->setHeader('Content-Length', (string) filesize($path))
             ->setHeader('Cache-Control', 'public, max-age=31536000')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setBody(file_get_contents($path) ?: '');
+    }
+
+    /**
+     * GET media/public/{file}?exp=<unix>&sig=<hmac>: no login, valid only with the signature made by
+     * LocalMediaUrl::signedPublicUrl (one hour). Meta fetches Instagram / Messenger attachments here.
+     */
+    public function publicFile(string $filename = ''): ResponseInterface
+    {
+        $filename = basename(rawurldecode($filename));
+        $exp      = (int) $this->request->getGet('exp');
+        $sig      = (string) $this->request->getGet('sig');
+        $path     = $this->uploadPath . $filename;
+
+        if (! \App\Libraries\LocalMediaUrl::publicLinkValid($filename, $exp, $sig) || ! is_file($path)) {
+            return $this->response->setStatusCode(404)->setBody('Not found');
+        }
+
+        $mime = strtolower((string) (mime_content_type($path) ?: ''));
+        if (\App\Libraries\MediaPolicy::check($mime, (int) filesize($path)) !== null) {
+            return $this->response->setStatusCode(404)->setBody('Not found');
+        }
+
+        return $this->response
+            ->setHeader('Content-Type', $mime)
+            ->setHeader('Content-Length', (string) filesize($path))
+            ->setHeader('Cache-Control', 'private, no-store')
             ->setHeader('X-Content-Type-Options', 'nosniff')
             ->setBody(file_get_contents($path) ?: '');
     }
