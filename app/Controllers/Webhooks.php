@@ -155,18 +155,29 @@ class Webhooks extends Controller
     }
 
     /**
-     * Unsigned payloads are only ever accepted when explicitly enabled; the default is development only.
-     * Override with `webhook.allowUnsigned = true|false` in .env.
+     * Unsigned payloads are accepted only when `webhook.allowUnsigned = true` is set in .env AND the
+     * environment is not production. Default: never (a server left on "development" stays protected).
      */
     protected function allowUnsignedWebhooks(): bool
     {
-        $default = defined('ENVIRONMENT') && ENVIRONMENT === 'development';
-        $env     = env('webhook.allowUnsigned', null);
-        if ($env === null || $env === '') {
-            return $default;
+        if (! defined('ENVIRONMENT') || ENVIRONMENT === 'production') {
+            return false;
         }
 
-        return filter_var($env, FILTER_VALIDATE_BOOLEAN);
+        return filter_var((string) env('webhook.allowUnsigned', ''), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /** Setting webhook_allow_unsigned of the tenant that is loaded now (default off, ignored in production). */
+    protected function tenantAllowsUnsigned(): bool
+    {
+        if (! defined('ENVIRONMENT') || ENVIRONMENT === 'production') {
+            return false;
+        }
+        try {
+            return (string) service('settingsService')->get('webhook_allow_unsigned', '0') === '1';
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /** Shared portal / tunnel hosts carry no tenant of their own, so routing must come from the payload. */
@@ -235,6 +246,10 @@ class Webhooks extends Controller
         $matchedProvider = $validator->matchSignatureProvider($rawBody, $signatureOrNull, $phoneNumberId);
         $valid           = $matchedProvider !== null;
 
+        // The routed client's own switch (Settings, Webhooks tab) counts too; never in production.
+        if (! $valid && ! $allowUnsigned && $this->tenantAllowsUnsigned()) {
+            $allowUnsigned = true;
+        }
         if (! $valid && ! $allowUnsigned) {
             return 'rejected';
         }
@@ -688,6 +703,15 @@ class Webhooks extends Controller
             log_message('warning', 'Page messaging notification failed: {msg}', ['msg' => $e->getMessage()]);
         }
 
+        // Keyword bot, same as the WhatsApp path (text only here).
+        if ($type === 'text' && trim($text) !== '') {
+            try {
+                service('keywordBot')->matchAndReply($contactId, $text);
+            } catch (Throwable $e) {
+                log_message('error', 'Keyword bot error ({channel}): {msg}', ['channel' => $channel, 'msg' => $e->getMessage()]);
+            }
+        }
+
         try {
             service('automationEngine')->processTrigger($channel, [
                 'contact_id'   => $contactId,
@@ -974,6 +998,13 @@ class Webhooks extends Controller
             try {
                 $wa = service('whatsApp');
                 $wa->forceProvider($activeProvider);
+                if (($parsed['type'] ?? '') === 'image' && service('automationEngine')->handleAwaitedImage($contactId, [
+                    'message_id' => (int) $messageId,
+                    'media_id'   => (string) ($parsed['media_id'] ?? ''),
+                    'media_url'  => (string) ($parsed['media_url'] ?? ''),
+                ])) {
+                    return;
+                }
                 if (service('automationEngine')->handleAwaitedReply($contactId, [
                     'content'      => (string) ($parsed['content'] ?? ''),
                     'reply_id'     => (string) ($parsed['reply_id'] ?? ''),
@@ -1040,6 +1071,14 @@ class Webhooks extends Controller
 
             return;
         }
+
+        (new \App\Libraries\CampaignReplies())->onInbound($contactId, [
+            'message_id'   => $messageId,
+            'message_type' => $msgType,
+            'content'      => $parsed['content'],
+            'from'         => $from,
+            'provider'     => $activeProvider,
+        ]);
 
         try {
             $wa = service('whatsApp');

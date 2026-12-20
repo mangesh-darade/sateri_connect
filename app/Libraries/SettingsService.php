@@ -36,6 +36,8 @@ class SettingsService
         'cheerio_webhook_secret',
         'meta_access_token',
         'meta_webhook_secret',
+        'meta_webhook_verify_token',
+        'cheerio_webhook_verify_token',
         'meta_page_access_token',
         'meta_two_step_pin',
         'smtp_password',
@@ -256,7 +258,7 @@ class SettingsService
     {
         $map = [
             'api_key'         => ['cheerio_api_key', 'cheerio', true],
-            'verify_token'    => ['cheerio_webhook_verify_token', 'cheerio', false],
+            'verify_token'    => ['cheerio_webhook_verify_token', 'cheerio', true],
             'webhook_secret'  => ['cheerio_webhook_secret', 'cheerio', true],
             'phone_number_id' => ['cheerio_phone_number_id', 'cheerio', false],
             'display_phone'   => ['cheerio_display_phone', 'cheerio', false],
@@ -416,7 +418,7 @@ class SettingsService
             'access_token'            => ['meta_access_token', 'meta', true],
             'phone_number_id'         => ['meta_phone_number_id', 'meta', false],
             'waba_id'                 => ['meta_waba_id', 'meta', false],
-            'verify_token'            => ['meta_webhook_verify_token', 'meta', false],
+            'verify_token'            => ['meta_webhook_verify_token', 'meta', true],
             'app_secret'              => ['meta_webhook_secret', 'meta', true],
             'webhook_secret'          => ['meta_webhook_secret', 'meta', true],
             'app_id'                  => ['meta_app_id', 'meta', false],
