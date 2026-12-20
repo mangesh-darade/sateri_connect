@@ -63,6 +63,36 @@ return array (
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
+  'ad_insights_daily' => 
+  array (
+    'columns' => 
+    array (
+      'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
+      'insight_date' => 'date NOT NULL',
+      'ad_account_id' => 'varchar(40) COLLATE utf8mb4_general_ci NOT NULL',
+      'campaign_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'campaign_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'adset_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'adset_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'ad_id' => 'varchar(40) COLLATE utf8mb4_general_ci NOT NULL',
+      'ad_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'currency' => 'varchar(3) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'INR\'',
+      'spend_minor' => 'bigint unsigned NOT NULL DEFAULT \'0\'',
+      'impressions' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'clicks' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'leads' => 'int unsigned NOT NULL DEFAULT \'0\'',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' => 
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'ad_insights_date_ad' => 'UNIQUE KEY `ad_insights_date_ad` (`insight_date`,`ad_id`)',
+      'campaign_id' => 'KEY `campaign_id` (`campaign_id`)',
+      'insight_date' => 'KEY `insight_date` (`insight_date`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
   'ad_metrics_daily' => 
   array (
     'columns' => 
@@ -920,7 +950,7 @@ return array (
     array (
       'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
       'keyword' => 'varchar(191) COLLATE utf8mb4_general_ci NOT NULL',
-      'match_type' => 'enum(\'exact\',\'contains\',\'starts_with\') COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'exact\'',
+      'match_type' => 'enum(\'exact\',\'contains\',\'contains_any\',\'starts_with\') COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'exact\'',
       'response_type' => 'varchar(50) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'text\'',
       'response_content' => 'text COLLATE utf8mb4_general_ci',
       'response_payload' => 'longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin',
@@ -964,6 +994,27 @@ return array (
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
+  'meta_pages' => 
+  array (
+    'columns' => 
+    array (
+      'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
+      'page_id' => 'varchar(64) COLLATE utf8mb4_general_ci NOT NULL',
+      'name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'access_token' => 'text COLLATE utf8mb4_general_ci',
+      'instagram_account_id' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'status' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'active\'',
+      'subscribed_at' => 'datetime DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' => 
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'meta_pages_page_id' => 'UNIQUE KEY `meta_pages_page_id` (`page_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
   'message_queue' => 
   array (
     'columns' => 
@@ -981,6 +1032,7 @@ return array (
       'processed_at' => 'datetime DEFAULT NULL',
       'wa_message_id' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'error_message' => 'text COLLATE utf8mb4_general_ci',
+      'failure_type' => 'varchar(10) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
     ),

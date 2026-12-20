@@ -10,7 +10,8 @@ Platform rules and App Review requirements change often. Re-check the official M
 - `social_posts.status` already allows `pending_approval` and has `approved_by`, but no code uses them. No approve screen, no permission.
 - `social_post_metrics` is described in the scheduler doc but the table does not exist. Nothing reads insights.
 - AI (`SocialCaptionService` via `SocialAiClient`) writes captions from a text topic only. It never sees the video.
-- Ads: nothing. No `ads_management` scope. `conversations.ctwa_referral` stores the ad id and `/reports/ctwa` groups by it.
+- Ads (Click-to-WhatsApp) exist in code, mock mode by default, live path **not run against Meta yet**: `Ads` controller and screens, `AdsService` (campaign, ad set, ad created PAUSED), `AdsBudgetGuard` (daily cap), `ads:sync` (every 30 min, status and daily numbers into `ad_metrics_daily`), `MetaConversionsService` + `capi:send` (Lead / Purchase to the Conversions API, every 5 min), `BigDaddyAdsService` (list and pause for the AI). `/reports/ctwa` groups chats by ad id. The `ads_management` scope is not in the Facebook login yet (add it only after Meta approves it).
+- Facebook / Instagram **Lead Ads** (forms) are separate: any form on a connected Page creates a contact without a workflow (`FacebookLeadService`). Setup box: Settings, WhatsApp Provider tab. Not built: spend / cost per lead report, multiple Pages per client.
 
 ## Step 1: Live test + approval flow
 
