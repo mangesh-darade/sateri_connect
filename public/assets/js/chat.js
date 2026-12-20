@@ -242,6 +242,12 @@
                 ? 'This message type isn\'t supported here. Open WhatsApp on the phone to view it.'
                 : (mtype ? mtype.charAt(0).toUpperCase() + mtype.slice(1) + ' message' : 'Message');
             body = '<span class="msg-unsupported"><i class="fas fa-info-circle me-1"></i>' + escapeHtml(note) + '</span>';
+        } else if ((msg.message_type || msg.type || '').toLowerCase() === 'location' && /https:\/\/www\.google\.com\/maps\?q=[-0-9.,]+$/.test(String(body).trim())) {
+            var locLines = String(body).trim().split('\n');
+            var mapUrl = locLines.pop();
+            body = '<i class="fas fa-map-marker-alt me-1"></i>' + escapeHtml(locLines.join('\n')).replace(/\n/g, '<br>') +
+                (locLines.length ? '<br>' : '') +
+                '<a href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener">Open in Google Maps</a>';
         } else {
             body = escapeHtml(body).replace(/\n/g, '<br>');
         }

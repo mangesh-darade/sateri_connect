@@ -1319,6 +1319,11 @@ class Webhooks extends Controller
                 'content'  => (string) ($message['video']['caption'] ?? ''),
                 'media_id' => $message['video']['id'] ?? null,
             ],
+            'location' => [
+                'type'     => 'location',
+                'content'  => $this->locationContent((array) ($message['location'] ?? [])),
+                'media_id' => null,
+            ],
             'button' => [
                 'type'     => 'button',
                 'content'  => (string) ($message['button']['text'] ?? $message['button']['payload'] ?? ''),
@@ -1346,6 +1351,29 @@ class Webhooks extends Controller
                 'reply_id' => null,
             ],
         };
+    }
+
+    /**
+     * Text for a shared location: place name, address and a Google Maps link.
+     *
+     * @param array<string, mixed> $location
+     */
+    protected function locationContent(array $location): string
+    {
+        if (! is_numeric($location['latitude'] ?? null) || ! is_numeric($location['longitude'] ?? null)) {
+            return '';
+        }
+
+        $lines = [];
+        foreach (['name', 'address'] as $key) {
+            $value = trim((string) ($location[$key] ?? ''));
+            if ($value !== '') {
+                $lines[] = $value;
+            }
+        }
+        $lines[] = 'https://www.google.com/maps?q=' . sprintf('%.7F', (float) $location['latitude']) . ',' . sprintf('%.7F', (float) $location['longitude']);
+
+        return implode("\n", $lines);
     }
 
     /**
