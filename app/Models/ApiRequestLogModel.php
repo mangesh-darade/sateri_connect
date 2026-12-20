@@ -214,7 +214,7 @@ class ApiRequestLogModel extends Model
     public function usageByToken(int $days = 30): array
     {
         $rows = $this->db->table($this->table)
-            ->select('token_id, COUNT(*) AS total, SUM(status_code >= 400) AS failed, MAX(created_at) AS last_call, COUNT(DISTINCT ip_address) AS ips')
+            ->select('token_id, COUNT(*) AS total, SUM(status_code >= 400) AS failed, MAX(created_at) AS last_call, COUNT(DISTINCT COALESCE(NULLIF(client_ip, \'\'), ip_address)) AS ips', false)
             ->where('created_at >=', date('Y-m-d H:i:s', strtotime('-' . $days . ' days')))
             ->groupBy('token_id')
             ->get()
@@ -306,11 +306,11 @@ class ApiRequestLogModel extends Model
         }
 
         $found = $this->db->table($this->table)
-            ->select('token_id, COALESCE(client_ip, ip_address) AS ip, MIN(id) AS first_id', false)
+            ->select("token_id, COALESCE(NULLIF(client_ip, ''), ip_address) AS ip, MIN(id) AS first_id", false)
             ->whereIn('token_id', $tokens)
             ->groupStart()->whereIn('client_ip', $ips)->orWhereIn('ip_address', $ips)->groupEnd()
             ->groupBy('token_id')
-            ->groupBy('COALESCE(client_ip, ip_address)', false)
+            ->groupBy("COALESCE(NULLIF(client_ip, ''), ip_address)", false)
             ->get()
             ->getResultArray();
         $out = [];
