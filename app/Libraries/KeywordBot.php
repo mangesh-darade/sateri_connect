@@ -15,6 +15,8 @@ use Throwable;
  */
 class KeywordBot
 {
+    public const REPLY_GUARD_SECONDS = 60;
+
     protected KeywordModel $keywords;
     protected ContactModel $contacts;
     protected MessageModel $messages;
@@ -63,7 +65,36 @@ class KeywordBot
         }
         $match['_inbound_text'] = $messageText;
 
+        // The same keyword never answers the same contact twice within a minute (reply loops, double webhooks).
+        if (! $this->claimReplySlot($contactId, (int) ($match['id'] ?? 0))) {
+            log_message('notice', 'KeywordBot: keyword {kw} already answered contact {c} in the last minute.', ['kw' => $match['id'] ?? 0, 'c' => $contactId]);
+
+            return ['matched' => true, 'keyword_id' => (int) ($match['id'] ?? 0), 'response' => null];
+        }
+
         return $this->sendMatchedReply($contactId, $match);
+    }
+
+    /**
+     * True when this keyword has not answered this contact in the last REPLY_GUARD_SECONDS.
+     */
+    protected function claimReplySlot(int $contactId, int $keywordId): bool
+    {
+        if ($contactId < 1 || $keywordId < 1) {
+            return true;
+        }
+
+        $key = 'kw_reply_' . sha1((\App\Libraries\TenantContext::get() ?? 'default') . ':' . $contactId . ':' . $keywordId);
+        try {
+            if (cache($key)) {
+                return false;
+            }
+            cache()->save($key, 1, self::REPLY_GUARD_SECONDS);
+        } catch (Throwable) {
+            // no cache: do not block replies
+        }
+
+        return true;
     }
 
     /**
@@ -96,6 +127,11 @@ class KeywordBot
         $this->applyKeywordActions($contactId, $match);
         if (($match['response_type'] ?? '') === 'none') {
             return ['matched' => true, 'keyword_id' => (int) $match['id'], 'response' => null];
+        }
+
+        // Instagram / Messenger contacts have no mobile number and no WhatsApp opt-in: use the Page API.
+        if (ChannelSender::isPageChannel(ChannelSender::channelOf($contact))) {
+            return $this->sendPageReply($contact, $match);
         }
 
         // Same WhatsApp policy gate as the queue: no automated replies to opted-out / blocked contacts.
@@ -133,10 +169,8 @@ class KeywordBot
             $apiResponse = $this->sendKeywordResponse($to, $match);
             $waId        = $apiResponse['messages'][0]['id'] ?? null;
 
-            $this->messages->insert([
-                'contact_id'    => $contactId,
+            (new ChannelSender())->recordOutbound($contact, [
                 'campaign_id'   => null,
-                'direction'     => 'outbound',
                 'message_type'  => (string) ($match['response_type'] ?? 'text'),
                 'wa_message_id' => $waId,
                 'wamid'         => $waId,
@@ -146,9 +180,7 @@ class KeywordBot
                     'provider'   => $provider,
                     'response'   => $apiResponse,
                 ]),
-                'status'  => 'sent',
-                'is_read' => 0,
-            ]);
+            ], is_string($waId) ? $waId : null);
 
             $this->logger->log('keyword_reply', 'keywords', 'Keyword bot replied via ' . $provider, [
                 'contact_id' => $contactId,
@@ -251,8 +283,8 @@ class KeywordBot
         foreach ((array) ($actions['add_tags'] ?? []) as $name) {
             try {
                 $tag = $tagModel->findOrCreateByName((string) $name);
-                if (! empty($tag['id'])) {
-                    $tagModel->attachContact((int) $tag['id'], $contactId);
+                if (! empty($tag['id']) && $tagModel->attachContact((int) $tag['id'], $contactId)) {
+                    TagTrigger::fire($contactId, [(int) $tag['id']], 'keyword');
                 }
             } catch (Throwable $e) {
                 log_message('warning', 'Keyword #{id} add group "{tag}" failed: {msg}', ['id' => $match['id'] ?? 0, 'tag' => $name, 'msg' => $e->getMessage()]);
@@ -658,6 +690,50 @@ class KeywordBot
     protected function matches(string $normalizedMessage, string $keyword, string $matchType): bool
     {
         return KeywordMatcher::matches($normalizedMessage, $keyword, $matchType);
+    }
+
+    /**
+     * Keyword reply on Instagram / Messenger: text and media only. Menus, lists, buttons and templates
+     * are WhatsApp features; they are skipped with a log line, never retried.
+     *
+     * @param array<string, mixed> $contact
+     * @param array<string, mixed> $match
+     *
+     * @return array{matched: bool, keyword_id: int|null, response: array<string, mixed>|null}
+     */
+    protected function sendPageReply(array $contact, array $match): array
+    {
+        $type    = (string) ($match['response_type'] ?? 'text');
+        $content = (string) ($match['response_content'] ?? '');
+        $payload = $this->normalizePayload($this->decodeJson($match['response_payload'] ?? null), $type, $content);
+        $sender  = new ChannelSender();
+        $result  = ['matched' => true, 'keyword_id' => (int) $match['id'], 'response' => null];
+
+        $send = ['text' => $content !== '' ? $content : (string) ($payload['text'] ?? '')];
+        if (in_array($type, ['image', 'video', 'audio', 'document'], true)) {
+            $send = [
+                'link'    => (string) ($payload['link'] ?? (preg_match('#^https?://#i', $content) ? $content : '')),
+                'caption' => $this->payloadCaption($payload, $content),
+            ];
+        }
+
+        try {
+            $response = $sender->send($contact, $type, $send);
+            $sender->recordOutbound($contact, [
+                'message_type' => $type,
+                'content'      => $send['text'] ?? ($send['caption'] ?? null),
+                'payload'      => json_encode(['keyword_id' => $match['id'], 'response' => $response]),
+            ], $sender->messageId($response));
+            $result['response'] = $response;
+        } catch (Throwable $e) {
+            log_message('notice', 'KeywordBot reply on {channel} skipped for contact {id}: {msg}', [
+                'channel' => ChannelSender::channelOf($contact),
+                'id'      => (int) $contact['id'],
+                'msg'     => $e->getMessage(),
+            ]);
+        }
+
+        return $result;
     }
 
     /**

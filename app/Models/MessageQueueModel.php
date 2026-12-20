@@ -30,6 +30,7 @@ class MessageQueueModel extends Model
         'processed_at',
         'wa_message_id',
         'error_message',
+        'failure_type',
     ];
 
     protected bool $allowEmptyInserts = false;
@@ -195,7 +196,7 @@ class MessageQueueModel extends Model
         return $this->update($id, $data);
     }
 
-    public function markFailed(int $id, string $errorMessage, ?string $status = null, ?int $attempts = null, ?string $retryAt = null): bool
+    public function markFailed(int $id, string $errorMessage, ?string $status = null, ?int $attempts = null, ?string $retryAt = null, ?string $failureType = null): bool
     {
         $row = $this->find($id);
 
@@ -212,6 +213,7 @@ class MessageQueueModel extends Model
             'attempts'      => $attempts,
             'error_message' => $errorMessage,
             'processed_at'  => $status === 'failed' ? date('Y-m-d H:i:s') : null,
+            'failure_type'  => $status === 'failed' ? $failureType : null,
         ];
         if ($status === 'pending' && $retryAt !== null) {
             $data['scheduled_at'] = $retryAt;

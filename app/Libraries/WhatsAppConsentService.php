@@ -1434,6 +1434,7 @@ class WhatsAppConsentService
     public static function isRetryableError(string $message): bool
     {
         if (str_starts_with($message, self::POLICY_PREFIX)
+            || str_starts_with($message, ChannelSender::BLOCKED_PREFIX)
             || str_contains($message, 'Outside the 24-hour')
             || str_contains($message, 'Contact has no valid mobile')
             || str_contains($message, 'Contact not found')

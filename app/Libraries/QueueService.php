@@ -23,6 +23,8 @@ class QueueService
     protected WhatsAppCloudAPI $api;
     protected ActivityLogger $logger;
 
+    protected ?ChannelSender $channelSender = null;
+
     public function __construct(
         ?MessageQueueModel $queue = null,
         ?WhatsAppCloudAPI $api = null,
@@ -161,6 +163,12 @@ class QueueService
                 }
                 $retry   = WhatsAppConsentService::isRetryableError($e->getMessage());
                 $status  = ($retry && $attempts < $max) ? 'pending' : 'failed';
+                // A failure that can never succeed (outside the window, no recipient, template not approved,
+                // Meta codes 131026 / 131047 / 131051 ...) is final at once and is never retried later.
+                $failureType = $status === 'failed' ? ($retry ? 'retryable' : 'permanent') : null;
+                if ($failureType === 'permanent') {
+                    $attempts = max($attempts, $max);
+                }
                 $retryAt = $status === 'pending'
                     ? date('Y-m-d H:i:s', time() + WhatsAppConsentService::retryDelaySeconds($e->getMessage(), $attempts, $httpStatus))
                     : null;
@@ -177,7 +185,7 @@ class QueueService
                 }
 
                 if (method_exists($this->queue, 'markFailed')) {
-                    $this->queue->markFailed($id, $e->getMessage(), $status, $attempts, $retryAt);
+                    $this->queue->markFailed($id, $e->getMessage(), $status, $attempts, $retryAt, $failureType);
                 } else {
                     $this->queue->update($id, array_filter([
                         'status'        => $status,
@@ -185,6 +193,7 @@ class QueueService
                         'error_message' => $e->getMessage(),
                         'processed_at'  => date('Y-m-d H:i:s'),
                         'scheduled_at'  => $retryAt,
+                        'failure_type'  => $failureType,
                     ], static fn ($v) => $v !== null));
                 }
 
@@ -237,7 +246,8 @@ class QueueService
                 break;
             }
             // Policy blocks, opt-outs, 131049/131050/131026 etc. must never be resent.
-            if (! WhatsAppConsentService::isRetryableError((string) ($item['error_message'] ?? ''))) {
+            if (($item['failure_type'] ?? '') === 'permanent'
+                || ! WhatsAppConsentService::isRetryableError((string) ($item['error_message'] ?? ''))) {
                 continue;
             }
             $ok = $this->queue->update((int) $item['id'], [
@@ -350,13 +360,18 @@ class QueueService
             throw new RuntimeException('Contact not found: ' . $item['contact_id']);
         }
 
+        $payload = $this->decodePayload($item['payload'] ?? null);
+        $type    = (string) ($item['message_type'] ?? ($payload['type'] ?? 'text'));
+
+        // Instagram / Messenger contacts have no mobile number: send through the Page API.
+        if (ChannelSender::isPageChannel(ChannelSender::channelOf($contact))) {
+            return $this->channelSender()->send($contact, $type, $payload);
+        }
+
         $to = $this->api->normalizePhone((string) ($contact['mobile'] ?? ''));
         if ($to === '') {
             throw new RuntimeException('Contact has no valid mobile number.');
         }
-
-        $payload = $this->decodePayload($item['payload'] ?? null);
-        $type    = (string) ($item['message_type'] ?? ($payload['type'] ?? 'text'));
 
         // WhatsApp policy: free-form outbound only inside the 24h customer-care window.
         $withinWindow = contact_within_24h_window($contact, true);
@@ -470,19 +485,32 @@ class QueueService
     protected function storeOutboundMessage(array $item, array $result, ?string $waId): void
     {
         $payload = $this->decodePayload($item['payload'] ?? null);
+        $contact = $this->contacts->find((int) $item['contact_id']);
+        $channel = is_array($contact) ? ChannelSender::channelOf($contact) : 'whatsapp';
 
-        $this->messages->insert([
-            'contact_id'    => (int) $item['contact_id'],
-            'campaign_id'   => $item['campaign_id'] ?? null,
-            'direction'     => 'outbound',
-            'message_type'  => $item['message_type'] ?? 'text',
-            'wa_message_id' => $waId,
-            'wamid'         => $waId,
-            'content'       => $payload['text'] ?? $payload['body'] ?? ($payload['template_name'] ?? null),
-            'payload'       => json_encode(['request' => $payload, 'response' => $result]),
-            'status'        => 'sent',
-            'is_read'       => 0,
-        ]);
+        $row = [
+            'campaign_id'  => $item['campaign_id'] ?? null,
+            'message_type' => $item['message_type'] ?? 'text',
+            'content'      => $payload['text'] ?? $payload['body'] ?? ($payload['template_name'] ?? null),
+            'payload'      => json_encode(['request' => $payload, 'response' => $result]),
+        ];
+        if ($channel === 'whatsapp') {
+            $row['wa_message_id'] = $waId;
+            $row['wamid']         = $waId;
+        }
+
+        if (! is_array($contact)) {
+            $this->messages->insert($row + ['contact_id' => (int) $item['contact_id'], 'direction' => 'outbound', 'status' => 'sent', 'is_read' => 0]);
+
+            return;
+        }
+
+        $this->channelSender()->recordOutbound($contact, $row, $waId);
+    }
+
+    protected function channelSender(): ChannelSender
+    {
+        return $this->channelSender ??= new ChannelSender();
     }
 
     /**
@@ -550,6 +578,7 @@ class QueueService
     {
         $id = $result['messages'][0]['id']
             ?? $result['data']['messages'][0]['id']
+            ?? $result['message_id']
             ?? null;
 
         return is_string($id) && $id !== '' ? $id : null;

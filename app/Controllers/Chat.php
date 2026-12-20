@@ -138,7 +138,9 @@ class Chat extends BaseController
         if ($action === 'remove') {
             $tags->detachContact($tagId, $contactId);
         } else {
-            $tags->attachContact($tagId, $contactId);
+            if ($tags->attachContact($tagId, $contactId)) {
+                \App\Libraries\TagTrigger::fire($contactId, [$tagId], 'chat');
+            }
         }
 
         return $this->jsonResponse(true, $this->contactPanelPayload($contactId), $action === 'remove' ? 'Removed from group.' : 'Added to group.');
@@ -534,21 +536,10 @@ class Chat extends BaseController
 
                 $file = $this->request->getFile('file') ?? $this->request->getFile('media');
                 if ($file !== null && $file->isValid()) {
-                    $allowedMimes = [
-                        'image/jpeg', 'image/png', 'image/webp', 'image/gif',
-                        'application/pdf',
-                        'audio/mpeg', 'audio/ogg', 'audio/aac', 'audio/mp4',
-                        'video/mp4', 'video/3gpp',
-                        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                        'application/msword',
-                        'text/plain', 'text/csv',
-                    ];
-                    $mime = $file->getMimeType() ?: 'application/octet-stream';
-                    if (! in_array($mime, $allowedMimes, true)) {
-                        return $this->jsonResponse(false, null, 'File type not allowed: ' . $mime, [], 422);
-                    }
-                    if ($file->getSize() > 16 * 1024 * 1024) {
-                        return $this->jsonResponse(false, null, 'File exceeds 16MB limit.', [], 422);
+                    $mime    = $file->getMimeType() ?: 'application/octet-stream';
+                    $problem = \App\Libraries\MediaPolicy::check($mime, (int) $file->getSize());
+                    if ($problem !== null) {
+                        return $this->jsonResponse(false, null, $problem, [], 422);
                     }
                     $dir = WRITEPATH . 'uploads/media/';
                     if (! is_dir($dir)) {
@@ -556,14 +547,10 @@ class Chat extends BaseController
                     }
                     $name = $file->getRandomName();
                     $file->move($dir, $name);
-                    $mediaUrl = site_url('media/serve/' . $name);
-                    if (str_starts_with($mime, 'image/')) {
-                        $messageType = 'image';
-                    } elseif (str_starts_with($mime, 'video/')) {
-                        $messageType = 'video';
-                    } elseif (str_starts_with($mime, 'audio/')) {
-                        $messageType = 'audio';
-                    } else {
+                    // Meta cannot log in: give it a signed link that works for one hour.
+                    $mediaUrl    = \App\Libraries\LocalMediaUrl::signedPublicUrl($name);
+                    $messageType = \App\Libraries\MediaPolicy::typeOf($mime);
+                    if ($messageType === 'document') {
                         $messageType = 'file';
                     }
                 }
@@ -687,12 +674,14 @@ class Chat extends BaseController
                         'application/msword',
                         'text/plain', 'text/csv',
                     ];
-                    $mime = $file->getMimeType() ?: 'application/octet-stream';
-                    if (! in_array($mime, $allowedMimes, true)) {
-                        return $this->jsonResponse(false, null, 'File type not allowed: ' . $mime, [], 422);
+                    $mime    = $file->getMimeType() ?: 'application/octet-stream';
+                    $problem = \App\Libraries\MediaPolicy::check($mime, (int) $file->getSize());
+                    if ($problem !== null) {
+                        return $this->jsonResponse(false, null, $problem, [], 422);
                     }
-                    if ($file->getSize() > 16 * 1024 * 1024) {
-                        return $this->jsonResponse(false, null, 'File exceeds 16MB limit.', [], 422);
+                    // Free-form media needs the 24-hour window: check it before anything is uploaded to Meta.
+                    if (! $within24h) {
+                        return $this->jsonResponse(false, null, 'Outside the 24-hour window. Only template messages can be sent.', [], 422);
                     }
                     $dir  = WRITEPATH . 'uploads/media/';
                     if (! is_dir($dir)) {
@@ -712,9 +701,6 @@ class Chat extends BaseController
                         $messageType = 'audio';
                     } else {
                         $messageType = 'document';
-                    }
-                    if (! $within24h) {
-                        return $this->jsonResponse(false, null, 'Outside the 24-hour window. Only template messages can be sent.', [], 422);
                     }
                 }
 
