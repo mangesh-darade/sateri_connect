@@ -65,7 +65,47 @@ class PlatformMcpTokenService
                 KEY `idx_pml_created` (`created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
         );
+        $db->query(
+            'CREATE TABLE IF NOT EXISTS `platform_mcp_rate` (
+                `token_id` INT UNSIGNED NOT NULL,
+                `window_start` INT UNSIGNED NOT NULL,
+                `hits` INT UNSIGNED NOT NULL DEFAULT 0,
+                PRIMARY KEY (`token_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+        );
         self::$ready = true;
+    }
+
+    /**
+     * Count one call of a token in the current window of $window seconds, in one atomic SQL statement.
+     * Returns ['allowed' => bool, 'retry_after' => seconds until the window ends]. Fails open if the DB is unavailable.
+     *
+     * @return array{allowed: bool, retry_after: int}
+     */
+    public function hitRate(int $tokenId, int $max, int $window = 60): array
+    {
+        $window = max(1, $window);
+        $now    = time();
+        $start  = $now - ($now % $window);
+
+        try {
+            $this->ensureTables();
+            $db = $this->db();
+            $db->query(
+                'INSERT INTO `platform_mcp_rate` (`token_id`, `window_start`, `hits`) VALUES (?, ?, LAST_INSERT_ID(1))
+                 ON DUPLICATE KEY UPDATE
+                    `hits` = LAST_INSERT_ID(IF(`window_start` < ?, 1, `hits` + 1)),
+                    `window_start` = IF(`window_start` < ?, ?, `window_start`)',
+                [$tokenId, $start, $start, $start, $start]
+            );
+            $hits = (int) $db->insertID();
+        } catch (Throwable $e) {
+            log_message('error', 'PlatformMcpTokenService::hitRate failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return ['allowed' => true, 'retry_after' => 0];
+        }
+
+        return ['allowed' => $hits <= $max, 'retry_after' => max(1, $start + $window - $now)];
     }
 
     /**

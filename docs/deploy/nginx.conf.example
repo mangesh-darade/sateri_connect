@@ -1,0 +1,27 @@
+# nginx site for Sateri Connect (CodeIgniter 4). Copy into the server's nginx config, then:
+#   nginx -t && systemctl reload nginx
+# Also set app.indexPage = '' in the server .env (URLs without index.php).
+# Without the "location /" try_files rule, /api/v1/platform/mcp and /.well-known/* return 500
+# and ChatGPT / Claude cannot discover the MCP OAuth settings.
+
+server {
+    listen 443 ssl;
+    server_name <your-domain>;
+
+    root <path-to-project>/public;
+    index index.php;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass <php-fpm-socket-or-host:port>;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+}

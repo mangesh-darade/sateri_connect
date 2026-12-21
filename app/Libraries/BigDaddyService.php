@@ -524,7 +524,7 @@ class BigDaddyService
     }
 
     /** One report table for the tool page: ['ok', 'status', 'message', 'data' => ['columns' => [...], 'rows' => [[...]]]]. */
-    public function report(string $module, string $report, int $days): array
+    public function report(string $module, string $report, int $days, array $paging = []): array
     {
         if (! in_array($days, [7, 14, 30, 90], true)) {
             $days = 7;
@@ -554,6 +554,9 @@ class BigDaddyService
                 return $this->reportMetaAds($report, $days);
             }
             $class = self::CONNECTORS[$module];
+            if ($module === 'lms' && $report === 'all_leads') {
+                return (new $class($this))->leadsPage((int) ($paging['page'] ?? 1), (int) ($paging['per_page'] ?? 100));
+            }
 
             return (new $class($this))->report($report, $days);
         } catch (Throwable $e) {

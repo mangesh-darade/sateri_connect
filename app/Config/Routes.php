@@ -718,6 +718,9 @@ $routes->get('api/v1/postman', 'Api\V1\DocsController::postman');
 $routes->get('.well-known/oauth-protected-resource/api/v1/platform/mcp', 'PlatformOAuth::protectedResource');
 $routes->get('.well-known/oauth-authorization-server/platform-oauth', 'PlatformOAuth::metadata');
 $routes->get('.well-known/openid-configuration/platform-oauth', 'PlatformOAuth::metadata');
+// Same metadata under the issuer path: clients on a host without root rewrite (URLs with index.php) fall back to this.
+$routes->get('platform-oauth/.well-known/openid-configuration', 'PlatformOAuth::metadata');
+$routes->get('platform-oauth/.well-known/oauth-authorization-server', 'PlatformOAuth::metadata');
 $routes->post('platform-oauth/register', 'PlatformOAuth::register', ['filter' => 'rateLimit:20,60']);
 $routes->post('platform-oauth/token', 'PlatformOAuth::token', ['filter' => 'rateLimit:30,60']);
 
@@ -728,7 +731,7 @@ $routes->post('client-view/(:segment)/website/edit', 'BigDaddyClientView::websit
 
 // Platform MCP (all clients of a platform admin, read or update tokens): Bearer pm_ token made on Platform > AI connect (MCP).
 // Defined before the api/v1 group on purpose: it checks its own pm_ token, not the apiAuth client key.
-$routes->post('api/v1/platform/mcp', 'PlatformMcp::handle', ['filter' => 'rateLimit:120,60']);
+$routes->post('api/v1/platform/mcp', 'PlatformMcp::handle', ['filter' => 'rateLimit:' . max(1, (int) env('platform.mcpIpRatePerMinute', 3000)) . ',60']);
 $routes->get('api/v1/platform/mcp', 'PlatformMcp::stream');
 
 // OAuth 2.1 + discovery for URL-based MCP clients (ChatGPT etc.); the MCP endpoint itself is under apiAuth below.
@@ -753,6 +756,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
     $routes->post('contacts/(:segment)/consent', 'ContactsController::consent/$1');
     $routes->get('contacts/search', 'ContactsController::search');
     $routes->get('contacts/tags', 'ContactsController::tags');
+    $routes->get('lms/leads', 'LmsController::leads');
     $routes->get('contacts/(:segment)', 'ContactsController::show/$1');
 
     // Direct, Template & Media WhatsApp Messages

@@ -572,6 +572,9 @@ class ApiAuthFilter implements FilterInterface
 
             return str_ends_with($uri, '/reply') ? 'chat.send' : 'chat.view';
         }
+        if (str_contains($uri, '/lms/')) {
+            return 'contacts.view';
+        }
         if (str_contains($uri, '/contacts')) {
             if ($read) {
                 return 'contacts.view';

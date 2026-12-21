@@ -26,13 +26,16 @@ class BigDaddyLmsConnector extends BigDaddyBaseConnector
 
     public function reports(): array
     {
-        return ['leads' => 'Latest leads', 'sources' => 'Leads by source'];
+        return ['leads' => 'Latest leads', 'sources' => 'Leads by source', 'all_leads' => 'All leads (paged)'];
     }
 
     public function report(string $key, int $days): array
     {
-        if ($key !== 'leads' && $key !== 'sources') {
+        if ($key !== 'leads' && $key !== 'sources' && $key !== 'all_leads') {
             return $this->fail(404, 'Unknown report.');
+        }
+        if ($key === 'all_leads') {
+            return $this->leadsPage(1, 100);
         }
         $result = $this->fetchLeads();
         if (! $result['ok']) {
@@ -74,6 +77,37 @@ class BigDaddyLmsConnector extends BigDaddyBaseConnector
         }
 
         return $this->table(['ID', 'Name', 'Source', 'Mobile', 'Email'], $rows);
+    }
+
+    /** All leads, newest first, one page at a time (per_page 1 to 500). */
+    public function leadsPage(int $page, int $perPage): array
+    {
+        $page    = max(1, $page);
+        $perPage = min(500, max(1, $perPage));
+        $result  = $this->fetchLeads();
+        if (! $result['ok']) {
+            return $result;
+        }
+        $leads = array_reverse($result['data']['leads']);
+        $total = count($leads);
+        $rows  = [];
+        foreach (array_slice($leads, ($page - 1) * $perPage, $perPage) as $lead) {
+            $mobile = (string) ($lead['mobile'] ?? '');
+            if (strlen($mobile) > 4) {
+                $mobile = str_repeat('x', strlen($mobile) - 4) . substr($mobile, -4);
+            }
+            $rows[] = [
+                (string) ($lead['id'] ?? ''),
+                (string) ($lead['name'] ?? ''),
+                (string) ($lead['source'] ?? ''),
+                $mobile,
+                (string) ($lead['email'] ?? ''),
+            ];
+        }
+        $table            = $this->table(['ID', 'Name', 'Source', 'Mobile', 'Email'], $rows);
+        $table['message'] = 'Page ' . $page . ' of ' . max(1, (int) ceil($total / $perPage)) . ', ' . $total . ' leads in total.';
+
+        return $table;
     }
 
     private function fetchLeads(): array

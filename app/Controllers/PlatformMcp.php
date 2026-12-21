@@ -61,8 +61,10 @@ class PlatformMcp extends Controller
             return $this->response->setStatusCode(401)->setHeader('WWW-Authenticate', 'Bearer resource_metadata="' . site_url('.well-known/oauth-protected-resource/api/v1/platform/mcp') . '"')->setJSON(['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32001, 'message' => 'Missing, wrong, revoked or expired platform MCP token.']]);
         }
         // Each forwarded call gets a new JWT, so the API's own per-key limit never applies: limit per token here.
-        if (service('throttler')->check('platform_mcp_' . (int) $this->token['id'], 60, MINUTE) === false) {
-            return $this->response->setStatusCode(429)->setHeader('Retry-After', '60')->setJSON(['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32029, 'message' => 'Rate limit: at most 60 calls a minute per token.']]);
+        $perMinute = max(1, (int) env('platform.mcpTokenRatePerMinute', 600));
+        $rate      = (new PlatformMcpTokenService())->hitRate((int) $this->token['id'], $perMinute, 60);
+        if (! $rate['allowed']) {
+            return $this->response->setStatusCode(429)->setHeader('Retry-After', (string) $rate['retry_after'])->setJSON(['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32029, 'message' => 'Rate limit: at most ' . $perMinute . ' calls a minute per token.']]);
         }
 
         try {

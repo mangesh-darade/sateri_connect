@@ -194,6 +194,24 @@ class ElintOmLeadPushService
      *
      * @return array<string, mixed>
      */
+    /**
+     * Read the leads of the connected ElintOm LMS (Api3 sateri_leads).
+     *
+     * @return array{ok: bool, message: string, leads: list<array<string, mixed>>}
+     */
+    public function fetchLeadList(): array
+    {
+        if (! $this->isConfigured()) {
+            return ['ok' => false, 'message' => 'ElintOm is not connected for this client. Save the ElintOm URL and API key in Settings first.', 'leads' => []];
+        }
+        $answer = $this->post('sateri_leads', ['columns' => '[]'], 25);
+        if ($this->lastError !== '' || empty($answer['leads']) && ($answer['success'] ?? null) !== true && strtoupper((string) ($answer['status'] ?? '')) !== 'SUCCESS') {
+            return ['ok' => false, 'message' => 'Could not read leads from ElintOm.', 'leads' => []];
+        }
+
+        return ['ok' => true, 'message' => '', 'leads' => is_array($answer['leads'] ?? null) ? array_values($answer['leads']) : []];
+    }
+
     protected function post(string $action, array $fields, int $timeout): array
     {
         $this->lastError = '';

@@ -53,8 +53,8 @@ class BigDaddyMcpTools
             ],
             [
                 'name'        => 'bigdaddy_report',
-                'description' => 'One detailed report table of a configured tool (rows and columns), for example campaigns, pages, keywords or tags. module from bigdaddy_status, report is the report key, days 7, 14, 30 or 90.',
-                'inputSchema' => ['type' => 'object', 'properties' => ['module' => $str, 'report' => $str, 'days' => $int], 'required' => ['module', 'report']],
+                'description' => 'One detailed report table of a configured tool (rows and columns), for example campaigns, pages, keywords or tags. module from bigdaddy_status, report is the report key, days 7, 14, 30 or 90. For module lms: report leads (latest 50), sources (all leads by source) or all_leads (every lead, newest first; use page and per_page up to 500).',
+                'inputSchema' => ['type' => 'object', 'properties' => ['module' => $str, 'report' => $str, 'days' => $int, 'page' => $int, 'per_page' => $int], 'required' => ['module', 'report']],
                 'annotations' => ['readOnlyHint' => true, 'destructiveHint' => false],
             ],
             [
@@ -289,7 +289,7 @@ class BigDaddyMcpTools
                 return ['ok' => false, 'status' => 422, 'message' => 'Unknown module. Call bigdaddy_status for the keys.'];
             }
 
-            return $service->report($module, (string) ($args['report'] ?? ''), $days);
+            return $service->report($module, (string) ($args['report'] ?? ''), $days, ['page' => (int) ($args['page'] ?? 1), 'per_page' => (int) ($args['per_page'] ?? 100)]);
         }
         if ($name === 'bigdaddy_connection_test') {
             if ($module === '' || $module === 'google' || ! isset($service->modules()[$module])) {
