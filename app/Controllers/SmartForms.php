@@ -9,6 +9,7 @@ use App\Libraries\DataTablesQuery;
 use App\Libraries\SmartFormService;
 use App\Models\SmartFormModel;
 use App\Models\SmartFormResponseModel;
+use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\ResponseInterface;
 use RuntimeException;
 use Throwable;
@@ -86,7 +87,8 @@ class SmartForms extends BaseController
 
     public function saveCaptcha(): ResponseInterface
     {
-        if ($denied = $this->requirePermission('contacts.edit')) {
+        // Changing these keys can switch off the robot check of every public form.
+        if ($denied = $this->requirePermission('settings.edit')) {
             return $denied;
         }
 
@@ -240,6 +242,10 @@ class SmartForms extends BaseController
             $id = $ids[0];
 
             return redirect()->to('/smart-forms/' . $id . '/edit')->with('success', 'Form imported as paused. Check it, then set it to Active.');
+        } catch (DatabaseException $e) {
+            log_message('error', 'Smart form import failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return redirect()->to('/smart-forms')->with('error', 'Could not import the file. Try again.');
         } catch (RuntimeException $e) {
             return redirect()->to('/smart-forms')->with('error', $e->getMessage());
         }
@@ -424,6 +430,10 @@ class SmartForms extends BaseController
      */
     private function publicPage(?array $form, string $notice, bool $done): string
     {
+        // secureheaders is off for these pages so any website can frame them; keep the other protections.
+        $this->response->setHeader('X-Content-Type-Options', 'nosniff');
+        $this->response->setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
         return view('smart_forms/public', [
             'title'  => (string) ($form['name'] ?? 'Form'),
             'form'   => $form,

@@ -16,6 +16,14 @@ class SmartFormService
 {
     public const DESIGNS = ['classic' => 'Classic', 'minimal' => 'Minimal', 'dark' => 'Dark', 'gradient' => 'Gradient'];
 
+    /**
+     * Contact custom fields the app fills itself. A public visitor must not write them.
+     */
+    public static function customKey(string $key): string
+    {
+        return $key === 'source' || str_starts_with($key, 'elintom_') || str_starts_with($key, 'fb_') ? 'form_' . $key : $key;
+    }
+
     public static function publicUrl(string $slug): string
     {
         $url    = site_url('f/' . rawurlencode($slug));
@@ -135,6 +143,7 @@ class SmartFormService
             if ($fromLabel && isset($seen[$key]) && ! in_array($type, ['name', 'mobile', 'email'], true)) {
                 $key .= '_' . (count($out) + 1);
             }
+            $key = self::customKey($key);
             if (isset($seen[$key])) {
                 continue;
             }
@@ -159,7 +168,7 @@ class SmartFormService
                 $field['options'] = self::normalizeOptions($row['options'] ?? []);
             }
             $out[] = $field;
-            if (count($out) >= 12) {
+            if (count($out) >= 20) {
                 break;
             }
         }
@@ -278,6 +287,7 @@ class SmartFormService
                 'color'       => '#1A5E66',
             ],
             'fields'          => self::normalizeFields([
+                $field('demo_slot', 'Demo date and time', 'text', true, 'Pick a date and time', [], 'full'),
                 $field('name', 'Full Name', 'name', true, 'John Doe'),
                 $field('business_name', 'Business Name', 'text', true, 'Company Ltd'),
                 $field('email', 'Work Email', 'email', true, 'name@company.com'),
@@ -497,8 +507,8 @@ class SmartFormService
             } elseif ($type === 'email') {
                 $email = mb_substr($value, 0, 191);
                 $value = $email;
-            } else {
-                $custom[$key] = mb_substr($value, 0, $type === 'textarea' ? 2000 : 500);
+            } elseif ($value !== '') {
+                $custom[self::customKey($key)] = mb_substr($value, 0, $type === 'textarea' ? 2000 : 500);
             }
             if ($value !== '') {
                 $answers[$key] = $value;
@@ -514,25 +524,15 @@ class SmartFormService
         $created  = false;
 
         if (is_array($existing)) {
+            // Anyone who knows a mobile number can submit it, so a saved contact is never changed:
+            // only its empty values are filled, and a deleted contact stays deleted.
             $contactId = (int) $existing['id'];
-            $update    = [];
-            if ($name !== '') {
-                $update['name'] = $name;
-            }
-            if ($email !== '') {
-                $update['email'] = $email;
-            }
-            if ($countryName !== '') {
-                $update['country'] = $countryName;
-            }
-            if ($custom !== []) {
-                $current = is_array($existing['custom_fields'] ?? null) ? $existing['custom_fields'] : [];
-                $update['custom_fields'] = array_merge($current, $custom);
-            }
-            if (! empty($existing['deleted_at'])) {
-                $contacts->builder()->where('id', $contactId)->update(['deleted_at' => null]);
-            }
-            if ($update !== []) {
+            $update    = self::fillEmpty($existing, [
+                'name'    => $name,
+                'email'   => $email,
+                'country' => $countryName,
+            ], $custom);
+            if ($update !== [] && empty($existing['deleted_at'])) {
                 $contacts->update($contactId, $update);
             }
         } else {
@@ -558,8 +558,14 @@ class SmartFormService
             'created_at' => date('Y-m-d H:i:s'),
         ]);
 
+        // A deleted contact keeps the response only: no message and no workflow.
+        if (is_array($existing) && ! empty($existing['deleted_at'])) {
+            return ['contact_id' => $contactId, 'created' => false];
+        }
+
         $contact = $contacts->find($contactId) ?: [];
-        if (is_array($contact) && $contact !== []) {
+        // Opt-in only for a new contact: a form cannot prove who owns a number already saved.
+        if ($created && is_array($contact) && $contact !== []) {
             service('whatsAppConsent')->optInIfMissing($contact, 'smart_form');
             $refreshed = $contacts->find($contactId);
             if (is_array($refreshed)) {
@@ -587,6 +593,48 @@ class SmartFormService
         }
 
         return ['contact_id' => $contactId, 'created' => $created];
+    }
+
+    /**
+     * The changes a public submit may make to a saved contact: empty values only.
+     *
+     * @param array<string, mixed>  $existing
+     * @param array<string, string> $values   name, email, country from the form
+     * @param array<string, string> $custom   other answers from the form
+     *
+     * @return array<string, mixed>
+     */
+    public static function fillEmpty(array $existing, array $values, array $custom): array
+    {
+        $update = [];
+        foreach ($values as $key => $value) {
+            $saved = trim((string) ($existing[$key] ?? ''));
+            // A contact saved without a name carries its mobile number as the name.
+            if ($key === 'name' && $saved === (string) ($existing['mobile'] ?? '')) {
+                $saved = '';
+            }
+            if ($value !== '' && $saved === '') {
+                $update[$key] = $value;
+            }
+        }
+
+        $current = $existing['custom_fields'] ?? [];
+        if (is_string($current)) {
+            $current = json_decode($current, true);
+        }
+        $current = is_array($current) ? $current : [];
+        $added   = false;
+        foreach ($custom as $key => $value) {
+            if (! isset($current[$key]) || $current[$key] === '') {
+                $current[$key] = $value;
+                $added         = true;
+            }
+        }
+        if ($added) {
+            $update['custom_fields'] = $current;
+        }
+
+        return $update;
     }
 
     private function uniqueSlug(string $requested, string $name, ?int $ignoreId): string

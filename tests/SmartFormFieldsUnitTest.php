@@ -55,10 +55,16 @@ check('same label gets its own key', count(array_unique(array_column($drop, 'key
 check('text field cannot take the mobile key', $drop[3]['key'] === 'mobile_text');
 
 $demo = SmartFormService::template('demo_booking');
-check('demo template keeps all 12 fields with widths', count($demo['fields']) === 12 && $demo['fields'][0]['width'] === 'half' && count(array_unique(array_column($demo['fields'], 'key'))) === 12);
+check('demo template keeps all 13 fields with widths', count($demo['fields']) === 13 && $demo['fields'][1]['width'] === 'half' && count(array_unique(array_column($demo['fields'], 'key'))) === 13);
 check('bad colour is dropped', SmartFormService::normalizeSettings(['color' => 'red;x:y', 'button_text' => ' Go ']) === ['button_text' => 'Go']);
 
 check('custom css cannot close its style tag', ! str_contains(SmartFormService::normalizeSettings(['css' => 'a{}</style><script>'])['css'], '<'));
+
+check('system contact keys are not writable by a form', SmartFormService::normalizeFields([['label' => 'Source', 'type' => 'text']])[1]['key'] === 'form_source');
+
+$saved = ['name' => '919999999999', 'mobile' => '919999999999', 'email' => 'old@x.in', 'custom_fields' => '{"city":"Pune"}'];
+$change = SmartFormService::fillEmpty($saved, ['name' => 'Asha', 'email' => 'new@x.in', 'country' => ''], ['city' => 'Mumbai', 'stores' => '2']);
+check('a saved contact gets only its empty values', $change === ['name' => 'Asha', 'custom_fields' => ['city' => 'Pune', 'stores' => '2']]);
 
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);

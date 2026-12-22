@@ -21,7 +21,7 @@ class RateLimitFilter implements FilterInterface
         $window = isset($arguments[1]) ? max(1, (int) $arguments[1]) : 60;
 
         $ip  = $request->getIPAddress() ?: 'unknown';
-        $key = 'rl_' . md5($ip . '|' . $request->getMethod() . '|' . $request->getPath());
+        $key = 'rl_' . md5($ip . '|' . $request->getMethod() . '|' . strtolower($request->getPath()));
 
         try {
             if ($this->hitCache($key, $max, $window)) {

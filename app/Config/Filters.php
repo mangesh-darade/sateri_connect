@@ -111,6 +111,9 @@ class Filters extends BaseFilters
                     'elintom/sso',
                     'install',
                     'install/*',
+                    // Public smart forms are embedded on other websites, where the browser sends no session
+                    // cookie. They act for no logged-in user and need reCAPTCHA plus a rate limit.
+                    'f/*',
                 ],
             ],
             // 'honeypot',
@@ -119,7 +122,8 @@ class Filters extends BaseFilters
         'after' => [
             // Debug toolbar disabled (was showing CI flame icon in footer).
             // 'honeypot',
-            'secureheaders',
+            // Not on public smart forms: X-Frame-Options would block embedding them in an iframe.
+            'secureheaders' => ['except' => ['f/*']],
         ],
     ];
 

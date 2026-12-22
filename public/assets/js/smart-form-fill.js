@@ -142,7 +142,7 @@ $(function () {
             if (!result.isConfirmed) return;
             fill(data);
             var count = $fields.find('.sf-field').length;
-            APP.toast(count > 12 ? 'Filled. Only the first 12 fields are saved.' : 'Filled. Check the fields and click Save.', count > 12 ? 'warning' : 'success');
+            APP.toast(count > 20 ? 'Filled. Only the first 20 fields are saved.' : 'Filled. Check the fields and click Save.', count > 20 ? 'warning' : 'success');
         });
     });
 });

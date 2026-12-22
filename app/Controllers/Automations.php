@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Libraries\ActivityLogger;
 use App\Libraries\ContactAttributes;
 use App\Libraries\DataTablesQuery;
+use App\Libraries\WorkflowExchange;
 use App\Libraries\WorkflowGraph;
 use App\Models\AutomationModel;
 use App\Models\AutomationRuleModel;
@@ -48,9 +49,9 @@ class Automations extends BaseController
             'builder'  => static fn () => db_connect()->table('automations a')
                 ->select('a.id, a.name, a.trigger_type, a.priority, a.is_active, a.updated_at, '
                     . "(a.flow_graph IS NOT NULL AND a.flow_graph <> '') AS has_graph", false),
-            'columns'  => [0 => 'a.name', 1 => 'a.trigger_type', 2 => 'a.priority', 3 => 'a.is_active', 4 => 'a.updated_at'],
+            'columns'  => [1 => 'a.name', 2 => 'a.trigger_type', 3 => 'a.priority', 4 => 'a.is_active', 5 => 'a.updated_at'],
             'search'   => ['a.name', 'a.trigger_type'],
-            'order'    => [2, 'asc'],
+            'order'    => [3, 'asc'],
             'tiebreak' => 'a.id',
             'map'      => static fn (array $r): array => [
                 'id'           => (int) $r['id'],
@@ -287,6 +288,82 @@ class Automations extends BaseController
         }
 
         return redirect()->to('/automations')->with('success', 'Automation deleted.');
+    }
+
+    public function deleteMany(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('automations.delete')) {
+            return $denied;
+        }
+
+        $ids = $this->idList((string) $this->request->getPost('ids'));
+        if ($ids === []) {
+            return redirect()->to('/automations')->with('error', 'Select at least one workflow.');
+        }
+
+        $db = db_connect();
+        $db->transStart();
+        model(AutomationRuleModel::class)->whereIn('automation_id', $ids)->delete();
+        model(AutomationModel::class)->whereIn('id', $ids)->delete();
+        $db->transComplete();
+        if (! $db->transStatus()) {
+            return redirect()->to('/automations')->with('error', 'Could not delete. Try again.');
+        }
+        (new ActivityLogger())->log('delete', 'automations', 'Automations deleted', ['automation_ids' => $ids]);
+
+        return redirect()->to('/automations')->with('success', 'Deleted.');
+    }
+
+    /**
+     * @return list<int> at most 100 ids from "1,2,3"
+     */
+    private function idList(string $ids): array
+    {
+        $out = array_filter(array_map('intval', explode(',', $ids)), static fn (int $id): bool => $id > 0);
+
+        return array_slice(array_values(array_unique($out)), 0, 100);
+    }
+
+    /** All workflows, or the ones in ?ids=, as a JSON file. */
+    public function export(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('automations.edit')) {
+            return $denied;
+        }
+
+        $asked = (string) $this->request->getGet('ids');
+        $ids   = $this->idList($asked);
+        if ($asked !== '' && $ids === []) {
+            return redirect()->to('/automations')->with('error', 'Select at least one workflow.');
+        }
+        $data = (new WorkflowExchange())->export($ids);
+        if ($data['workflows'] === []) {
+            return redirect()->to('/automations')->with('error', 'No workflow to export.');
+        }
+        log_activity('export', 'automations', 'Workflows exported', ['count' => count($data['workflows'])]);
+        $json = (string) json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+        return $this->response->download(count($ids) === 1 ? 'workflow-' . $ids[0] . '.json' : 'workflows.json', $json);
+    }
+
+    public function import(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('automations.create')) {
+            return $denied;
+        }
+
+        $file = $this->request->getFile('workflow_file');
+        if ($file === null || ! $file->isValid() || $file->getSize() > 1048576 || strtolower($file->getClientExtension()) !== 'json') {
+            return redirect()->to('/automations')->with('error', 'Choose a workflow export file (.json, up to 1 MB).');
+        }
+
+        $result = (new WorkflowExchange())->import((string) file_get_contents($file->getTempName()), $this->userId());
+        if (! $result['ok']) {
+            return redirect()->to('/automations')->with('error', $result['message']);
+        }
+        log_activity('import', 'automations', 'Workflows imported', ['automation_ids' => $result['data']['ids']]);
+
+        return redirect()->to('/automations')->with('success', $result['message']);
     }
 
     public function duplicate(int $id): ResponseInterface

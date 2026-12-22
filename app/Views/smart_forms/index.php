@@ -1,7 +1,9 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('header_actions') ?>
-<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#sfCaptcha" aria-controls="sfCaptcha"><i class="fas fa-shield-alt me-1"></i> reCAPTCHA</button>
+<?php if (function_exists('can') && can('settings.edit')): ?>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#sfCaptcha" aria-controls="sfCaptcha"><i class="fas fa-shield-alt me-1"></i> reCAPTCHA</button>
+<?php endif; ?>
 <?php if (function_exists('can') && can('contacts.import') && can('contacts.create')): ?>
     <form method="post" action="<?= site_url('smart-forms/import') ?>" enctype="multipart/form-data" class="d-inline">
         <?= csrf_field() ?>
@@ -23,8 +25,9 @@ $canDelete = function_exists('can') && can('contacts.delete');
 <div class="page-list">
     <div class="page-hint">
         <i class="fas fa-info-circle" aria-hidden="true"></i>
-        <span>Share a link. When someone submits, their mobile is saved as a contact and any <strong>New form response</strong> workflow runs. WhatsApp opt-in is recorded if the contact has none. Every public form asks visitors to tick Google’s “I’m not a robot” box.</span>
+        <span>Share a link. When someone submits, their mobile is saved as a contact and any <strong>New form response</strong> workflow runs. A new contact also gets WhatsApp opt-in. A contact already saved is not changed; only its empty details are filled. Every public form asks visitors to tick Google’s “I’m not a robot” box.</span>
     </div>
+    <?php if (function_exists('can') && can('settings.edit')): ?>
     <div class="collapse <?= $captchaReady ? '' : 'show' ?>" id="sfCaptcha">
         <div class="card">
             <div class="card-header"><h2 class="card-title mb-0">Google reCAPTCHA</h2></div>
@@ -50,6 +53,7 @@ $canDelete = function_exists('can') && can('contacts.delete');
             </div>
         </div>
     </div>
+    <?php endif; ?>
     <div class="card">
         <div class="card-header d-flex flex-wrap align-items-center gap-2">
             <h2 class="card-title mb-0 me-auto">Smart Forms</h2>

@@ -7,6 +7,7 @@ namespace App\Controllers\Api\V1;
 use App\Libraries\SmartFormService;
 use App\Models\SmartFormModel;
 use App\Models\SmartFormResponseModel;
+use CodeIgniter\Database\Exceptions\DatabaseException;
 use CodeIgniter\HTTP\ResponseInterface;
 use RuntimeException;
 
@@ -75,6 +76,10 @@ class SmartFormsController extends BaseV1Controller
         $service = new SmartFormService();
         try {
             $id = $service->save($in);
+        } catch (DatabaseException $e) {
+            log_message('error', 'Smart form API create failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return $this->respondError('Could not save the form.', 500);
         } catch (RuntimeException $e) {
             return $this->respondError($e->getMessage(), 422);
         }

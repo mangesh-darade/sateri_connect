@@ -28,7 +28,6 @@ $hasHalf  = in_array('half', array_column($fields, 'width'), true);
             <?php endif; ?>
             <?php if (is_array($form) && ! $done && (string) ($form['status'] ?? '') === 'active'): ?>
                 <form method="post" action="<?= esc(site_url('f/' . $form['slug']) . ($tenant !== '' ? '?t=' . rawurlencode($tenant) : '')) ?>">
-                    <?= csrf_field() ?>
                     <?php if ($tenant !== ''): ?>
                         <input type="hidden" name="t" value="<?= esc($tenant) ?>">
                     <?php endif; ?>
@@ -166,5 +165,6 @@ $hasHalf  = in_array('half', array_column($fields, 'width'), true);
         </div>
     </div>
 </main>
+<script src="<?= base_url('assets/js/smart-form-public.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/smart-form-public.js') ?>"></script>
 </body>
 </html>
