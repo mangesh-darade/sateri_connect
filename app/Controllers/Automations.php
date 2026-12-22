@@ -366,6 +366,28 @@ class Automations extends BaseController
         return redirect()->to('/automations')->with('success', $result['message']);
     }
 
+    /** Replace this workflow with JSON pasted or uploaded on the edit page. */
+    public function updateFromJson(int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('automations.edit')) {
+            return $denied;
+        }
+
+        $back = redirect()->to('/automations/' . $id . '/edit');
+        $json = trim((string) $this->request->getPost('workflow_json'));
+        if ($json === '' || strlen($json) > 1048576) {
+            return $back->with('error', 'Paste the workflow JSON or choose a .json file (up to 1 MB).');
+        }
+
+        $result = (new WorkflowExchange())->update($id, $json);
+        if (! $result['ok']) {
+            return $back->with('error', $result['message']);
+        }
+        log_activity('update', 'automations', 'Workflow updated from JSON', ['automation_id' => $id]);
+
+        return $back->with('success', $result['message']);
+    }
+
     public function duplicate(int $id): ResponseInterface
     {
         if ($denied = $this->requirePermission('automations.create')) {

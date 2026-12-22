@@ -166,6 +166,23 @@ foreach ($triggerGroups as $options) {
         </button>
     </div>
 </form>
+
+<?php if ($isEdit): ?>
+<form method="post" action="<?= site_url('automations/' . (int) $automation['id'] . '/json') ?>" id="workflowJsonForm">
+    <?= csrf_field() ?>
+    <div class="card mb-3">
+        <div class="card-body">
+            <h2 class="h6 fw-semibold mb-1">Update from JSON</h2>
+            <p class="small text-muted">Paste the JSON of one workflow or choose a file. It replaces the name, trigger, priority and flow of this workflow. Active stays as it is.</p>
+            <input type="file" class="form-control form-control-sm mb-2" id="workflowJsonFile" accept=".json" aria-label="Workflow JSON file">
+            <textarea class="form-control font-monospace small mb-2" name="workflow_json" id="workflowJsonText" rows="6" aria-label="Workflow JSON" placeholder='{"name": "...", "trigger_type": "...", "flow_graph": {...}}' required></textarea>
+            <div class="text-end">
+                <button type="submit" class="btn btn-wa btn-sm"><i class="fas fa-file-import me-1"></i> Update flow</button>
+            </div>
+        </div>
+    </div>
+</form>
+<?php endif; ?>
 </div>
 </div>
 <?= $this->endSection() ?>

@@ -491,6 +491,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('automations', 'Automations::store', ['filter' => 'csrf']);
     $routes->get('automations/(:num)/edit', 'Automations::edit/$1');
     $routes->post('automations/(:num)', 'Automations::update/$1', ['filter' => 'csrf']);
+    $routes->post('automations/(:num)/json', 'Automations::updateFromJson/$1', ['filter' => 'csrf']);
     $routes->post('automations/(:num)/delete', 'Automations::delete/$1', ['filter' => 'csrf']);
     $routes->post('automations/(:num)/duplicate', 'Automations::duplicate/$1', ['filter' => 'csrf']);
     $routes->post('automations/(:num)/toggle', 'Automations::toggle/$1', ['filter' => 'csrf']);

@@ -24,5 +24,11 @@ $clean = WorkflowExchange::withoutSecrets(['url' => 'https://x.in', 'api_key' =>
 check('secrets are blanked', $clean['api_key'] === '' && $clean['headers']['Authorization'] === '' && $clean['verify_token'] === '');
 check('normal values stay', $clean['url'] === 'https://x.in' && $clean['attr_key'] === 'city');
 
+$ex = new WorkflowExchange();
+check('single workflow JSON is accepted', count($ex->readItems('{"name":"a","trigger_type":"incoming_message"}')) === 1);
+check('other JSON is refused', $ex->readItems('{"a":1}') === [] && $ex->readItems('abc') === []);
+$kept = WorkflowExchange::keepSecrets(['trigger_config' => ['verify_token' => '']], ['trigger_config' => ['verify_token' => 't1']]);
+check('saved secret is kept on update', $kept['trigger_config']['verify_token'] === 't1');
+
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);

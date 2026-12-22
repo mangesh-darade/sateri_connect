@@ -274,3 +274,29 @@
 
     window.AutomationsApp = Automations;
 })(window, jQuery);
+
+// Edit page: update this workflow from pasted or uploaded JSON
+$(function () {
+    $('#workflowJsonFile').on('change', function () {
+        var file = this.files[0];
+        if (!file) return;
+        if (file.size > 1048576) {
+            APP.toast('The file must be up to 1 MB.', 'error');
+            this.value = '';
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+            $('#workflowJsonText').val(reader.result);
+        };
+        reader.readAsText(file);
+    });
+
+    $('#workflowJsonForm').on('submit', function (e) {
+        e.preventDefault();
+        var form = this;
+        APP.confirm({title: 'Update flow?', text: 'The saved flow of this workflow will be replaced.', confirmText: 'Update'}).then(function (result) {
+            if (result.isConfirmed) form.submit();
+        });
+    });
+});
