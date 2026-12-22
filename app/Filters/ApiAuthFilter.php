@@ -575,6 +575,9 @@ class ApiAuthFilter implements FilterInterface
         if (str_contains($uri, '/lms/')) {
             return 'contacts.view';
         }
+        if (str_contains($uri, '/forms')) {
+            return $read ? 'contacts.view' : 'contacts.create';
+        }
         if (str_contains($uri, '/contacts')) {
             if ($read) {
                 return 'contacts.view';
@@ -734,7 +737,7 @@ class ApiAuthFilter implements FilterInterface
         if (str_contains($uri, 'account') && $method === 'GET') {
             return 'account:read';
         }
-        if (str_contains($uri, '/customer-groups') || str_contains($uri, '/attributes')) {
+        if (str_contains($uri, '/customer-groups') || str_contains($uri, '/attributes') || str_contains($uri, '/forms')) {
             return $method === 'GET' ? 'contacts:read' : 'contacts:write';
         }
         if (str_contains($uri, '/quick-replies') || str_contains($uri, '/keywords')) {

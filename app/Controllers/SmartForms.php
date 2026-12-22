@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Libraries\ContactExportService;
 use App\Libraries\DataTablesQuery;
 use App\Libraries\SmartFormService;
 use App\Models\SmartFormModel;
@@ -45,13 +46,12 @@ class SmartForms extends BaseController
                 ->select('f.id, f.name, f.slug, f.status')
                 ->select('(SELECT COUNT(*) FROM smart_form_responses r WHERE r.form_id = f.id) AS response_count', false),
             'columns'  => [
-                0 => 'f.name',
-                1 => 'f.slug',
+                1 => 'f.name',
                 2 => 'f.status',
                 3 => '(SELECT COUNT(*) FROM smart_form_responses r2 WHERE r2.form_id = f.id)',
             ],
             'search'   => ['f.name', 'f.slug', 'f.status'],
-            'order'    => [0, 'asc'],
+            'order'    => [1, 'asc'],
             'tiebreak' => 'f.id',
             'map'      => static fn (array $r): array => [
                 'id'        => (int) $r['id'],
@@ -61,6 +61,9 @@ class SmartForms extends BaseController
                 'status'    => (string) $r['status'],
                 'responses' => (int) ($r['response_count'] ?? 0),
                 'edit_url'  => site_url('smart-forms/' . (int) $r['id'] . '/edit'),
+                'export_url' => site_url('smart-forms/' . (int) $r['id'] . '/export'),
+                'csv_url'   => site_url('smart-forms/' . (int) $r['id'] . '/responses-export'),
+                'embed'     => '<iframe src="' . SmartFormService::publicUrl((string) $r['slug']) . '" width="100%" height="640" style="border:0"></iframe>',
             ],
         ]));
     }
@@ -71,10 +74,12 @@ class SmartForms extends BaseController
             return $denied;
         }
 
+        $template = SmartFormService::template((string) $this->request->getGet('template'));
+
         return $this->render('smart_forms/form', [
             'pageTitle' => 'New form',
-            'form'      => null,
-            'fields'    => SmartFormService::normalizeFields([]),
+            'form'      => $template,
+            'fields'    => $template['fields'] ?? SmartFormService::normalizeFields([]),
             'responses' => [],
         ]);
     }
@@ -99,6 +104,145 @@ class SmartForms extends BaseController
         $this->logActivity('update', 'smart_forms', 'Google reCAPTCHA keys saved');
 
         return redirect()->to('/smart-forms')->with('success', 'reCAPTCHA saved. The I’m not a robot checkbox is on every form.');
+    }
+
+    public function export(int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.export')) {
+            return $denied;
+        }
+
+        $form = model(SmartFormModel::class)->find($id);
+        if (! is_array($form)) {
+            return redirect()->to('/smart-forms')->with('error', 'Form not found.');
+        }
+
+        $this->logActivity('export', 'smart_forms', 'Smart form exported', ['form_id' => $id]);
+        $json = (string) json_encode((new SmartFormService())->definition($form), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+        return $this->response->download('form-' . $form['slug'] . '.json', $json);
+    }
+
+    public function exportMany(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.export')) {
+            return $denied;
+        }
+
+        $ids   = $this->idList((string) $this->request->getGet('ids'));
+        $forms = $ids === [] ? [] : model(SmartFormModel::class)->whereIn('id', $ids)->orderBy('id', 'ASC')->findAll();
+        if ($forms === []) {
+            return redirect()->to('/smart-forms')->with('error', 'Select at least one form.');
+        }
+
+        $service = new SmartFormService();
+        $list    = [];
+        foreach ($forms as $form) {
+            $list[] = $service->definition($form);
+        }
+        $this->logActivity('export', 'smart_forms', 'Smart forms exported', ['count' => count($list)]);
+        $json = (string) json_encode(['type' => 'smart_forms', 'forms' => $list], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+        return $this->response->download('smart-forms.json', $json);
+    }
+
+    public function deleteMany(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.delete')) {
+            return $denied;
+        }
+
+        $ids = $this->idList((string) $this->request->getPost('ids'));
+        if ($ids === []) {
+            return redirect()->to('/smart-forms')->with('error', 'Select at least one form.');
+        }
+
+        $db = db_connect();
+        $db->transStart();
+        model(SmartFormResponseModel::class)->whereIn('form_id', $ids)->delete();
+        model(SmartFormModel::class)->whereIn('id', $ids)->delete();
+        $db->transComplete();
+        if (! $db->transStatus()) {
+            return redirect()->to('/smart-forms')->with('error', 'Could not delete. Try again.');
+        }
+        $this->logActivity('delete', 'smart_forms', 'Smart forms deleted', ['form_ids' => $ids]);
+
+        return redirect()->to('/smart-forms')->with('success', 'Deleted.');
+    }
+
+    /**
+     * @return list<int> at most 100 ids from "1,2,3"
+     */
+    private function idList(string $ids): array
+    {
+        $out = array_filter(array_map('intval', explode(',', $ids)), static fn (int $id): bool => $id > 0);
+
+        return array_slice(array_values(array_unique($out)), 0, 100);
+    }
+
+    public function exportResponses(int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.export')) {
+            return $denied;
+        }
+
+        $form = model(SmartFormModel::class)->find($id);
+        if (! is_array($form)) {
+            return redirect()->to('/smart-forms')->with('error', 'Form not found.');
+        }
+
+        $fields = model(SmartFormModel::class)->fieldsOf($form);
+        $rows   = model(SmartFormResponseModel::class)->where('form_id', $id)->orderBy('id', 'DESC')->findAll(10000);
+        $header = ['When', 'Contact ID'];
+        foreach ($fields as $field) {
+            $header[] = (string) ($field['label'] ?? $field['key'] ?? '');
+        }
+
+        $out = fopen('php://temp', 'r+');
+        fputcsv($out, array_map([ContactExportService::class, 'safeCell'], $header), ',', '"', '');
+        foreach ($rows as $row) {
+            $answers = json_decode((string) ($row['payload'] ?? ''), true);
+            $line    = [(string) ($row['created_at'] ?? ''), (string) ($row['contact_id'] ?? '')];
+            foreach ($fields as $field) {
+                $line[] = (string) ($answers[$field['key'] ?? ''] ?? '');
+            }
+            fputcsv($out, array_map([ContactExportService::class, 'safeCell'], $line), ',', '"', '');
+        }
+        rewind($out);
+        $csv = (string) stream_get_contents($out);
+        fclose($out);
+
+        $this->logActivity('export', 'smart_forms', 'Smart form responses exported', ['form_id' => $id, 'rows' => count($rows)]);
+
+        return $this->response->download('responses-' . $form['slug'] . '.csv', $csv);
+    }
+
+    public function import(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.import')) {
+            return $denied;
+        }
+        if ($denied = $this->requirePermission('contacts.create')) {
+            return $denied;
+        }
+
+        $file = $this->request->getFile('form_file');
+        if ($file === null || ! $file->isValid() || $file->getSize() > 1048576 || strtolower($file->getClientExtension()) !== 'json') {
+            return redirect()->to('/smart-forms')->with('error', 'Choose a form export file (.json, up to 1 MB).');
+        }
+
+        try {
+            $ids = (new SmartFormService())->importFile((string) file_get_contents($file->getTempName()));
+            $this->logActivity('import', 'smart_forms', 'Smart forms imported', ['form_ids' => $ids]);
+            if (count($ids) > 1) {
+                return redirect()->to('/smart-forms')->with('success', count($ids) . ' forms imported as paused.');
+            }
+            $id = $ids[0];
+
+            return redirect()->to('/smart-forms/' . $id . '/edit')->with('success', 'Form imported as paused. Check it, then set it to Active.');
+        } catch (RuntimeException $e) {
+            return redirect()->to('/smart-forms')->with('error', $e->getMessage());
+        }
     }
 
     public function store(): ResponseInterface
@@ -243,6 +387,9 @@ class SmartForms extends BaseController
         $types  = (array) $this->request->getPost('field_type');
         $keys   = (array) $this->request->getPost('field_key');
         $req    = (array) $this->request->getPost('field_required');
+        $options = (array) $this->request->getPost('field_options');
+        $placeholders = (array) $this->request->getPost('field_placeholder');
+        $widths = (array) $this->request->getPost('field_width');
         $fields = [];
         foreach ($labels as $i => $label) {
             $fields[] = [
@@ -250,6 +397,9 @@ class SmartForms extends BaseController
                 'type'     => $types[$i] ?? 'text',
                 'key'      => $keys[$i] ?? '',
                 'required' => (string) ($req[$i] ?? '') === '1',
+                'options'  => $options[$i] ?? '',
+                'placeholder' => $placeholders[$i] ?? '',
+                'width'    => $widths[$i] ?? '',
             ];
         }
 
@@ -257,8 +407,15 @@ class SmartForms extends BaseController
             'name'            => $this->request->getPost('name'),
             'slug'            => $this->request->getPost('slug'),
             'status'          => $this->request->getPost('status'),
+            'design'          => $this->request->getPost('design'),
             'success_message' => $this->request->getPost('success_message'),
             'fields'          => $fields,
+            'settings'        => [
+                'subtitle'    => $this->request->getPost('subtitle'),
+                'button_text' => $this->request->getPost('button_text'),
+                'color'       => $this->request->getPost('use_color') ? $this->request->getPost('color') : '',
+                'css'         => $this->request->getPost('custom_css'),
+            ],
         ];
     }
 

@@ -299,6 +299,11 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->get('smart-forms/data', 'SmartForms::data');
     $routes->post('smart-forms/captcha', 'SmartForms::saveCaptcha', ['filter' => 'csrf']);
     $routes->get('smart-forms/create', 'SmartForms::create');
+    $routes->post('smart-forms/import', 'SmartForms::import', ['filter' => 'csrf']);
+    $routes->get('smart-forms/export', 'SmartForms::exportMany');
+    $routes->post('smart-forms/delete', 'SmartForms::deleteMany', ['filter' => 'csrf']);
+    $routes->get('smart-forms/(:num)/export', 'SmartForms::export/$1');
+    $routes->get('smart-forms/(:num)/responses-export', 'SmartForms::exportResponses/$1');
     $routes->post('smart-forms', 'SmartForms::store', ['filter' => 'csrf']);
     $routes->get('smart-forms/(:num)/edit', 'SmartForms::edit/$1');
     $routes->post('smart-forms/(:num)', 'SmartForms::update/$1', ['filter' => 'csrf']);
@@ -786,6 +791,10 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
     $routes->get('files', 'FilesController::index');
     $routes->post('files', 'FilesController::upload');
     $routes->post('files/([a-f0-9]{40}\.[a-z0-9]+)/delete', 'FilesController::delete/$1');
+    $routes->get('forms', 'SmartFormsController::index');
+    $routes->post('forms', 'SmartFormsController::create');
+    $routes->get('forms/(:num)', 'SmartFormsController::show/$1');
+    $routes->get('forms/(:num)/responses', 'SmartFormsController::responses/$1');
     $routes->get('knowledge-base', 'KnowledgeController::index');
     $routes->post('knowledge-base', 'KnowledgeController::create');
     $routes->post('knowledge-base/(:num)', 'KnowledgeController::update/$1');

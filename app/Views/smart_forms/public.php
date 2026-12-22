@@ -5,12 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= esc($title) ?></title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="<?= base_url('assets/css/smart-form.css') ?>?v=<?= @filemtime(FCPATH . 'assets/css/smart-form.css') ?>">
 </head>
-<body class="bg-light">
-<main class="container py-5" style="max-width: 520px">
+<?php
+$design   = is_array($form) ? (string) ($form['design'] ?? 'classic') : 'classic';
+$settings = \App\Libraries\SmartFormService::normalizeSettings($form['settings'] ?? []);
+$hasHalf  = in_array('half', array_column($fields, 'width'), true);
+?>
+<?php if (isset($settings['css'])): ?>
+    <style><?= $settings['css'] /* "<" already removed by normalizeSettings */ ?></style>
+<?php endif; ?>
+<body class="sf-page sf-design-<?= esc($design, 'attr') ?>"<?= $design === 'dark' ? ' data-bs-theme="dark"' : '' ?>>
+<main class="container py-5" style="max-width: <?= $hasHalf ? '720px' : '520px' ?><?= isset($settings['color']) ? '; --sf-color: ' . esc($settings['color']) : '' ?>">
     <div class="card shadow-sm">
         <div class="card-body p-4">
             <h1 class="h4 mb-3"><?= esc($title) ?></h1>
+            <?php if (! empty($settings['subtitle']) && ! $done): ?>
+                <p class="text-secondary small"><?= esc($settings['subtitle']) ?></p>
+            <?php endif; ?>
             <?php if ($notice !== ''): ?>
                 <div class="alert <?= $done ? 'alert-success' : 'alert-danger' ?>"><?= esc($notice) ?></div>
             <?php endif; ?>
@@ -20,13 +32,15 @@
                     <?php if ($tenant !== ''): ?>
                         <input type="hidden" name="t" value="<?= esc($tenant) ?>">
                     <?php endif; ?>
+                    <div class="row gx-3">
                     <?php foreach ($fields as $field): ?>
                         <?php $key = (string) ($field['key'] ?? ''); ?>
-                        <div class="mb-3">
-                            <label class="form-label" for="f-<?= esc($key) ?>"><?= esc((string) ($field['label'] ?? $key)) ?></label>
+                        <?php $hint = (string) ($field['placeholder'] ?? ''); ?>
+                        <div class="mb-3 <?= ($field['width'] ?? '') === 'half' ? 'col-md-6' : 'col-12' ?>">
+                            <label class="form-label" for="f-<?= esc($key) ?>"><?= esc((string) ($field['label'] ?? $key)) ?><?= ! empty($field['required']) ? ' *' : '' ?></label>
                             <?php if (($field['type'] ?? '') === 'mobile'): ?>
                                 <div class="input-group">
-                                    <select class="form-select" id="countryCodeSelect" name="country_code" style="max-width: 9.5rem" required>
+                                    <select class="form-select" id="countryCodeSelect" name="country_code" style="max-width: 7.5rem" required>
                                         <?php foreach ($countries as $country): ?>
                                             <option value="<?= esc((string) $country['dial_code']) ?>"
                                                     data-min="<?= (int) ($country['min_digits'] ?? 10) ?>"
@@ -42,21 +56,32 @@
                                            value="<?= esc(old('f.' . $key, '')) ?>">
                                 </div>
                                 <div class="form-text" id="mobileDigitHint"></div>
+                            <?php elseif (($field['type'] ?? '') === 'select'): ?>
+                                <select class="form-select" id="f-<?= esc($key) ?>" name="f[<?= esc($key) ?>]" <?= ! empty($field['required']) ? 'required' : '' ?>>
+                                    <option value="">Select</option>
+                                    <?php foreach (\App\Libraries\SmartFormService::normalizeOptions($field['options'] ?? []) as $option): ?>
+                                        <option value="<?= esc($option['key']) ?>" <?= old('f.' . $key, '', false) === $option['key'] ? 'selected' : '' ?>><?= esc($option['value']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            <?php elseif (($field['type'] ?? '') === 'textarea'): ?>
+                                <textarea class="form-control" rows="3" maxlength="2000" id="f-<?= esc($key) ?>" name="f[<?= esc($key) ?>]" placeholder="<?= esc($hint) ?>" <?= ! empty($field['required']) ? 'required' : '' ?>><?= esc(old('f.' . $key, '', false)) ?></textarea>
                             <?php else: ?>
                             <input class="form-control" id="f-<?= esc($key) ?>" name="f[<?= esc($key) ?>]"
-                                   type="<?= ($field['type'] ?? '') === 'email' ? 'email' : 'text' ?>"
+                                   type="<?= in_array($field['type'] ?? '', ['email', 'number', 'url'], true) ? esc($field['type']) : 'text' ?>"
+                                   placeholder="<?= esc($hint) ?>"
                                    <?= ! empty($field['required']) ? 'required' : '' ?>
                                    value="<?= esc(old('f.' . $key, '')) ?>">
                             <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
+                    </div>
                     <?php if (empty($captchaReady)): ?>
                         <div class="alert alert-warning">This form cannot be submitted until Google reCAPTCHA is saved in Smart Forms.</div>
                     <?php else: ?>
                         <div class="mb-3">
                             <div class="g-recaptcha" data-sitekey="<?= esc($captchaKey) ?>"></div>
                         </div>
-                        <button class="btn btn-success w-100" type="submit">Submit</button>
+                        <button class="btn sf-submit w-100" type="submit"><?= esc($settings['button_text'] ?? 'Submit') ?></button>
                     <?php endif; ?>
                 </form>
                 <?php if (! empty($captchaReady)): ?>

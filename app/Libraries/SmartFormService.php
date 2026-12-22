@@ -14,6 +14,8 @@ use RuntimeException;
  */
 class SmartFormService
 {
+    public const DESIGNS = ['classic' => 'Classic', 'minimal' => 'Minimal', 'dark' => 'Dark', 'gradient' => 'Gradient'];
+
     public static function publicUrl(string $slug): string
     {
         $url    = site_url('f/' . rawurlencode($slug));
@@ -83,7 +85,7 @@ class SmartFormService
     /**
      * @param list<array<string, mixed>> $rows
      *
-     * @return list<array{key:string,label:string,type:string,required:bool}>
+     * @return list<array{key:string,label:string,type:string,required:bool,options?:list<array{key:string,value:string}>}>
      */
     public static function normalizeFields(array $rows): array
     {
@@ -96,7 +98,7 @@ class SmartFormService
                 continue;
             }
             $type = strtolower(trim((string) ($row['type'] ?? 'text')));
-            if (! in_array($type, ['name', 'mobile', 'email', 'text'], true)) {
+            if (! in_array($type, ['name', 'mobile', 'email', 'text', 'select', 'textarea', 'number', 'url'], true)) {
                 $type = 'text';
             }
             $label = trim((string) ($row['label'] ?? ''));
@@ -105,10 +107,15 @@ class SmartFormService
                     'name'   => 'Name',
                     'mobile' => 'Mobile',
                     'email'  => 'Email',
+                    'select' => 'Dropdown',
                     default  => 'Field',
                 };
             }
-            $key = strtolower(trim((string) ($row['key'] ?? '')));
+            $key       = strtolower(trim((string) ($row['key'] ?? '')));
+            $fromLabel = $key === '';
+            if ($fromLabel) {
+                $key = strtolower($label);
+            }
             $key = preg_replace('/[^a-z0-9_]+/', '_', $key) ?? '';
             $key = trim($key, '_');
             if ($type === 'name') {
@@ -118,19 +125,40 @@ class SmartFormService
             } elseif ($type === 'email') {
                 $key = 'email';
             }
-            if ($key === '' || isset($seen[$key])) {
+            if ($key === '') {
+                $key = 'field_' . (count($out) + 1);
+            }
+            // name / mobile / email keys belong only to those field types.
+            if (in_array($key, ['name', 'mobile', 'email'], true) && $type !== $key) {
+                $key .= '_text';
+            }
+            if ($fromLabel && isset($seen[$key]) && ! in_array($type, ['name', 'mobile', 'email'], true)) {
+                $key .= '_' . (count($out) + 1);
+            }
+            if (isset($seen[$key])) {
                 continue;
             }
             $seen[$key] = true;
             if ($type === 'mobile') {
                 $hasMobile = true;
             }
-            $out[] = [
+            $field = [
                 'key'      => $key,
                 'label'    => mb_substr($label, 0, 80),
                 'type'     => $type,
                 'required' => $type === 'mobile' || ! empty($row['required']),
             ];
+            $placeholder = mb_substr(trim((string) ($row['placeholder'] ?? '')), 0, 120);
+            if ($placeholder !== '') {
+                $field['placeholder'] = $placeholder;
+            }
+            if (($row['width'] ?? '') === 'half') {
+                $field['width'] = 'half';
+            }
+            if ($type === 'select') {
+                $field['options'] = self::normalizeOptions($row['options'] ?? []);
+            }
+            $out[] = $field;
             if (count($out) >= 12) {
                 break;
             }
@@ -149,6 +177,206 @@ class SmartFormService
     }
 
     /**
+     * Dropdown options as key (saved) and value (shown). Accepts a list of {key, value} or plain
+     * strings, or the JSON the builder posts.
+     *
+     * @return list<array{key:string,value:string}>
+     */
+    public static function normalizeOptions(mixed $options): array
+    {
+        if (! is_array($options)) {
+            $options = json_decode((string) $options, true);
+        }
+        if (! is_array($options)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($options as $option) {
+            if (is_scalar($option)) {
+                $option = ['key' => $option, 'value' => $option];
+            }
+            if (! is_array($option)) {
+                continue;
+            }
+            $key   = is_scalar($option['key'] ?? null) ? mb_substr(trim((string) $option['key']), 0, 100) : '';
+            $value = is_scalar($option['value'] ?? null) ? mb_substr(trim((string) $option['value']), 0, 100) : '';
+            if ($key === '') {
+                $key = $value;
+            }
+            if ($value === '') {
+                $value = $key;
+            }
+            if ($key !== '' && ! isset($out[$key])) {
+                $out[$key] = ['key' => $key, 'value' => $value];
+            }
+            if (count($out) >= 100) {
+                break;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * Page text and colour of the public form. Empty values are left out.
+     *
+     * @return array{subtitle?:string,button_text?:string,color?:string,css?:string}
+     */
+    public static function normalizeSettings(mixed $settings): array
+    {
+        if (! is_array($settings)) {
+            $settings = json_decode((string) $settings, true);
+        }
+        if (! is_array($settings)) {
+            return [];
+        }
+
+        $out = [];
+        foreach (['subtitle' => 255, 'button_text' => 40] as $key => $max) {
+            $value = is_scalar($settings[$key] ?? null) ? mb_substr(trim((string) $settings[$key]), 0, $max) : '';
+            if ($value !== '') {
+                $out[$key] = $value;
+            }
+        }
+        $color = is_scalar($settings['color'] ?? null) ? trim((string) $settings['color']) : '';
+        if (preg_match('/^#[0-9a-fA-F]{6}$/D', $color) === 1) {
+            $out['color'] = $color;
+        }
+        // "<" is removed so the CSS can never close its <style> tag on the public page.
+        $css = is_scalar($settings['css'] ?? null) ? trim(mb_substr(str_replace('<', '', (string) $settings['css']), 0, 10000)) : '';
+        if ($css !== '') {
+            $out['css'] = $css;
+        }
+
+        return $out;
+    }
+
+    /**
+     * A ready-made form the admin can start from. Null when the name is unknown.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function template(string $name): ?array
+    {
+        if ($name !== 'demo_booking') {
+            return null;
+        }
+
+        $same    = static fn (array $values): array => self::normalizeOptions($values);
+        $field   = static fn (string $key, string $label, string $type, bool $required, string $placeholder = '', array $options = [], string $width = 'half'): array
+            => ['key' => $key, 'label' => $label, 'type' => $type, 'required' => $required, 'placeholder' => $placeholder, 'options' => $options, 'width' => $width];
+
+        return [
+            'name'            => 'Confirm Your Inventory Software Demo',
+            'status'          => 'active',
+            'design'          => 'minimal',
+            'success_message' => 'Demo booking confirmed. We will contact you shortly.',
+            'settings'        => [
+                'subtitle'    => 'Provide details about your storefront channels to custom-configure your demo environment.',
+                'button_text' => 'Confirm Demo Booking',
+                'color'       => '#1A5E66',
+            ],
+            'fields'          => self::normalizeFields([
+                $field('name', 'Full Name', 'name', true, 'John Doe'),
+                $field('business_name', 'Business Name', 'text', true, 'Company Ltd'),
+                $field('email', 'Work Email', 'email', true, 'name@company.com'),
+                $field('mobile', 'WhatsApp / Mobile', 'mobile', true),
+                $field('country', 'Country', 'select', true, '', $same(['UAE', 'India', 'Other'])),
+                $field('business_type', 'Business Type', 'select', true, '', $same(['Retail', 'Pharmacy', 'Restaurant', 'Wellness', 'Ecommerce', 'Specialty Retail', 'Other'])),
+                $field('current_system', 'Current System', 'select', true, '', self::normalizeOptions([
+                    ['key' => 'Excel/manual', 'value' => 'Excel / manual'], 'POS', 'Shopify', 'WooCommerce', 'Amazon', 'ERP', ['key' => 'other', 'value' => 'Other'],
+                ])),
+                $field('stores', 'Number of Stores', 'number', false, 'Optional'),
+                $field('source', 'How did you hear about us?', 'select', false, '', $same(['Google Search', 'Google Ads', 'Facebook', 'Instagram', 'YouTube', 'LinkedIn', 'WhatsApp', 'Referral', 'Other']), 'full'),
+                $field('volume', 'Monthly Transaction Volume', 'number', false, 'Optional'),
+                $field('website', 'Website', 'url', false, 'Optional'),
+                $field('integrations', 'Integrations / Architecture Questions', 'textarea', false, 'Tell us about your inventory count, central kitchen setup, or POS brands...', [], 'full'),
+            ]),
+        ];
+    }
+
+    /**
+     * The form definition used by export and the API (no responses).
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(array $form): array
+    {
+        return [
+            'type'            => 'smart_form',
+            'name'            => (string) ($form['name'] ?? ''),
+            'slug'            => (string) ($form['slug'] ?? ''),
+            'status'          => (string) ($form['status'] ?? 'active'),
+            'design'          => (string) ($form['design'] ?? 'classic'),
+            'success_message' => (string) ($form['success_message'] ?? ''),
+            'settings'        => self::normalizeSettings($form['settings'] ?? []),
+            'fields'          => model(SmartFormModel::class)->fieldsOf($form),
+        ];
+    }
+
+    /**
+     * One exported form, or a file of many. Nothing is saved when any of them is invalid.
+     *
+     * @return list<int> the new form ids
+     */
+    public function importFile(string $json): array
+    {
+        $data = json_decode($json, true);
+        if (! is_array($data) || ($data['type'] ?? '') !== 'smart_forms') {
+            return [$this->import($json)];
+        }
+        $forms = is_array($data['forms'] ?? null) ? $data['forms'] : [];
+        if ($forms === [] || count($forms) > 100) {
+            throw new RuntimeException('This is not a smart form export file.');
+        }
+
+        $db  = db_connect();
+        $ids = [];
+        $db->transBegin();
+        try {
+            foreach ($forms as $form) {
+                $ids[] = $this->import((string) json_encode($form));
+            }
+        } catch (RuntimeException $e) {
+            $db->transRollback();
+            throw $e;
+        }
+        $db->transCommit();
+
+        return $ids;
+    }
+
+    /**
+     * Create a new form from an exported file. It starts paused so it can be checked first.
+     */
+    public function import(string $json): int
+    {
+        $data = json_decode($json, true);
+        if (! is_array($data) || ($data['type'] ?? '') !== 'smart_form' || ! is_array($data['fields'] ?? null)) {
+            throw new RuntimeException('This is not a smart form export file.');
+        }
+        foreach (['name', 'slug', 'design', 'success_message'] as $key) {
+            if (isset($data[$key]) && ! is_string($data[$key])) {
+                throw new RuntimeException('This is not a smart form export file.');
+            }
+        }
+        foreach ($data['fields'] as $field) {
+            if (! is_array($field)) {
+                continue;
+            }
+            foreach (['key', 'label', 'type', 'placeholder', 'width'] as $key) {
+                if (isset($field[$key]) && ! is_string($field[$key])) {
+                    throw new RuntimeException('This is not a smart form export file.');
+                }
+            }
+        }
+        $data['status'] = 'paused';
+
+        return $this->save($data);
+    }
+
+    /**
      * @param array<string, mixed> $input
      */
     public function save(array $input, ?int $id = null): int
@@ -159,6 +387,19 @@ class SmartFormService
         }
 
         $fields = self::normalizeFields(is_array($input['fields'] ?? null) ? $input['fields'] : []);
+        foreach ($fields as $field) {
+            if ($field['type'] === 'select' && $field['options'] === []) {
+                throw new RuntimeException('Add at least one value for the dropdown "' . $field['label'] . '".');
+            }
+        }
+        // The fields column is TEXT (64 KB).
+        if (strlen((string) json_encode($fields, JSON_UNESCAPED_UNICODE)) > 60000) {
+            throw new RuntimeException('The dropdown values are too long. Use fewer or shorter values.');
+        }
+        $design = (string) ($input['design'] ?? 'classic');
+        if (! isset(self::DESIGNS[$design])) {
+            $design = 'classic';
+        }
         $slug   = $this->uniqueSlug((string) ($input['slug'] ?? ''), $name, $id);
         $status = (string) ($input['status'] ?? 'active') === 'paused' ? 'paused' : 'active';
         $message = trim((string) ($input['success_message'] ?? ''));
@@ -170,9 +411,14 @@ class SmartFormService
             'name'            => $name,
             'slug'            => $slug,
             'status'          => $status,
+            'design'          => $design,
             'success_message' => mb_substr($message, 0, 255),
             'fields'          => json_encode($fields, JSON_UNESCAPED_UNICODE),
         ];
+        // Left as saved when the caller does not send settings.
+        if (array_key_exists('settings', $input)) {
+            $data['settings'] = json_encode((object) self::normalizeSettings($input['settings']), JSON_UNESCAPED_UNICODE);
+        }
 
         $model = model(SmartFormModel::class);
         if ($id === null || $id <= 0) {
@@ -227,6 +473,15 @@ class SmartFormService
             if ($type === 'email' && $value !== '' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
                 throw new RuntimeException('Enter a valid email address.');
             }
+            if ($type === 'select' && $value !== '' && ! in_array($value, array_column(self::normalizeOptions($field['options'] ?? []), 'key'), true)) {
+                throw new RuntimeException('Choose a value from the list for ' . ($field['label'] ?? $key) . '.');
+            }
+            if ($type === 'number' && $value !== '' && ! is_numeric($value)) {
+                throw new RuntimeException(($field['label'] ?? $key) . ' must be a number.');
+            }
+            if ($type === 'url' && $value !== '' && (filter_var($value, FILTER_VALIDATE_URL) === false || preg_match('#^https?://#i', $value) !== 1)) {
+                throw new RuntimeException('Enter a full web address for ' . ($field['label'] ?? $key) . ', starting with http.');
+            }
             if ($type === 'mobile') {
                 $dial = preg_replace('/\D+/', '', (string) ($post['country_code'] ?? '')) ?? '';
                 $checked = validate_phone_with_country($value, $dial !== '' ? $dial : '');
@@ -243,7 +498,7 @@ class SmartFormService
                 $email = mb_substr($value, 0, 191);
                 $value = $email;
             } else {
-                $custom[$key] = mb_substr($value, 0, 500);
+                $custom[$key] = mb_substr($value, 0, $type === 'textarea' ? 2000 : 500);
             }
             if ($value !== '') {
                 $answers[$key] = $value;

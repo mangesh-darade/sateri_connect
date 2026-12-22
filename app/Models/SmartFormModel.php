@@ -20,8 +20,10 @@ class SmartFormModel extends Model
         'name',
         'slug',
         'status',
+        'design',
         'success_message',
         'fields',
+        'settings',
         'created_by',
     ];
 
@@ -36,8 +38,10 @@ class SmartFormModel extends Model
         'name'            => 'VARCHAR(120) NOT NULL',
         'slug'            => 'VARCHAR(80) NOT NULL',
         'status'          => "VARCHAR(20) NOT NULL DEFAULT 'active'",
+        'design'          => "VARCHAR(20) NOT NULL DEFAULT 'classic'",
         'success_message' => "VARCHAR(255) NOT NULL DEFAULT 'Thank you. We have received your details.'",
         'fields'          => 'TEXT NULL',
+        'settings'        => 'TEXT NULL',
         'created_by'      => 'INT UNSIGNED NULL',
         'created_at'      => 'DATETIME NULL',
         'updated_at'      => 'DATETIME NULL',

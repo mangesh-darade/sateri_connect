@@ -2,6 +2,10 @@
 
 <?= $this->section('header_actions') ?>
 <a href="<?= site_url('smart-forms') ?>" class="btn btn-outline-secondary btn-sm">Back</a>
+<?php if (! empty($form['id']) && function_exists('can') && can('contacts.export')): ?>
+    <a href="<?= site_url('smart-forms/' . (int) $form['id'] . '/export') ?>" class="btn btn-outline-secondary btn-sm">Export form</a>
+    <a href="<?= site_url('smart-forms/' . (int) $form['id'] . '/responses-export') ?>" class="btn btn-outline-secondary btn-sm">Export responses</a>
+<?php endif; ?>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -9,6 +13,26 @@
 $id = (int) ($form['id'] ?? 0);
 $action = $id > 0 ? site_url('smart-forms/' . $id) : site_url('smart-forms');
 $share = $id > 0 ? \App\Libraries\SmartFormService::publicUrl((string) ($form['slug'] ?? '')) : '';
+// After a validation error, show the fields as they were typed, not as last saved.
+$typed = old('field_label', null, false);
+if (is_array($typed)) {
+    $types  = (array) old('field_type', [], false);
+    $keys   = (array) old('field_key', [], false);
+    $req    = (array) old('field_required', [], false);
+    $values = (array) old('field_options', [], false);
+    $fields = [];
+    foreach ($typed as $i => $label) {
+        $fields[] = [
+            'label'    => $label,
+            'type'     => $types[$i] ?? 'text',
+            'key'      => $keys[$i] ?? '',
+            'required' => ($req[$i] ?? '') === '1',
+            'options'  => \App\Libraries\SmartFormService::normalizeOptions($values[$i] ?? ''),
+            'placeholder' => ((array) old('field_placeholder', [], false))[$i] ?? '',
+            'width'    => ((array) old('field_width', [], false))[$i] ?? '',
+        ];
+    }
+}
 ?>
 <div class="page-list">
     <div class="card">
@@ -17,6 +41,16 @@ $share = $id > 0 ? \App\Libraries\SmartFormService::publicUrl((string) ($form['s
             <form method="post" action="<?= esc($action) ?>">
                 <?= csrf_field() ?>
                 <div class="row g-3">
+                    <?php if ($id === 0): ?>
+                        <div class="col-md-3">
+                            <label class="form-label" for="sfTemplate">Start from</label>
+                            <select class="form-select" id="sfTemplate" data-url="<?= site_url('smart-forms/create') ?>">
+                                <option value="">Blank form</option>
+                                <option value="demo_booking" <?= service('request')->getGet('template') === 'demo_booking' ? 'selected' : '' ?>>Demo booking</option>
+                            </select>
+                        </div>
+                        <div class="col-12 m-0"></div>
+                    <?php endif; ?>
                     <div class="col-md-6">
                         <label class="form-label" for="sfName">Name</label>
                         <input class="form-control" id="sfName" name="name" required maxlength="120" value="<?= esc(old('name', $form['name'] ?? '')) ?>">
@@ -33,44 +67,62 @@ $share = $id > 0 ? \App\Libraries\SmartFormService::publicUrl((string) ($form['s
                             <option value="paused" <?= $status === 'paused' ? 'selected' : '' ?>>Paused</option>
                         </select>
                     </div>
-                    <div class="col-12">
+                    <div class="col-md-3">
+                        <label class="form-label" for="sfDesign">Design</label>
+                        <select class="form-select" id="sfDesign" name="design">
+                            <?php $design = (string) old('design', $form['design'] ?? 'classic'); ?>
+                            <?php foreach (\App\Libraries\SmartFormService::DESIGNS as $value => $label): ?>
+                                <option value="<?= esc($value) ?>" <?= $design === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-9">
                         <label class="form-label" for="sfThanks">Thank-you message</label>
                         <input class="form-control" id="sfThanks" name="success_message" maxlength="255" value="<?= esc(old('success_message', $form['success_message'] ?? 'Thank you. We have received your details.')) ?>">
+                    </div>
+                    <?php
+                    $settings = \App\Libraries\SmartFormService::normalizeSettings($form['settings'] ?? []);
+                    $useColor = is_array($typed) ? old('use_color') !== null : isset($settings['color']);
+                    ?>
+                    <div class="col-md-6">
+                        <label class="form-label" for="sfSubtitle">Text under the title</label>
+                        <input class="form-control" id="sfSubtitle" name="subtitle" maxlength="255" value="<?= esc(old('subtitle', $settings['subtitle'] ?? '')) ?>">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="sfButton">Button text</label>
+                        <input class="form-control" id="sfButton" name="button_text" maxlength="40" placeholder="Submit" value="<?= esc(old('button_text', $settings['button_text'] ?? '')) ?>">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="sfColor">Colour</label>
+                        <div class="d-flex align-items-center gap-2">
+                            <input class="form-control form-control-color" type="color" id="sfColor" name="color" value="<?= esc(old('color', $settings['color'] ?? '#198754')) ?>">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="sfUseColor" name="use_color" value="1" <?= $useColor ? 'checked' : '' ?>>
+                                <label class="form-check-label" for="sfUseColor">Use this colour</label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <h3 class="h6 mt-4">Fields</h3>
-                <p class="text-muted small">Mobile is always required. Extra text fields are saved on the contact as attributes.</p>
+                <p class="text-muted small">Drag the grip icon to change the order. Mobile is always required. Extra text fields are saved on the contact as attributes.</p>
                 <div id="sfFields">
                     <?php foreach ($fields as $i => $field): ?>
-                        <div class="row g-2 align-items-end mb-2 sf-field">
-                            <div class="col-md-4">
-                                <label class="form-label">Label</label>
-                                <input class="form-control" name="field_label[<?= (int) $i ?>]" value="<?= esc((string) ($field['label'] ?? '')) ?>" required>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label">Type</label>
-                                <select class="form-select" name="field_type[<?= (int) $i ?>]">
-                                    <?php foreach (['name' => 'Name', 'mobile' => 'Mobile', 'email' => 'Email', 'text' => 'Text'] as $value => $label): ?>
-                                        <option value="<?= $value ?>" <?= ($field['type'] ?? '') === $value ? 'selected' : '' ?>><?= $label ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label">Key</label>
-                                <input class="form-control" name="field_key[<?= (int) $i ?>]" value="<?= esc((string) ($field['key'] ?? '')) ?>" placeholder="auto">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="hidden" name="field_required[<?= (int) $i ?>]" value="0">
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="field_required[<?= (int) $i ?>]" value="1" <?= ! empty($field['required']) ? 'checked' : '' ?>>
-                                    <label class="form-check-label">Required</label>
-                                </div>
-                            </div>
-                        </div>
+                        <?= view('smart_forms/_field', ['i' => (int) $i, 'field' => $field], ['saveData' => false]) ?>
                     <?php endforeach; ?>
                 </div>
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="sfAddField">Add field</button>
+                <template id="sfFieldTpl"><?= view('smart_forms/_field', ['i' => '__i__', 'field' => ['type' => 'text']], ['saveData' => false]) ?></template>
+                <template id="sfOptionTpl"><?= view('smart_forms/_option', ['option' => []], ['saveData' => false]) ?></template>
+
+                <h3 class="h6 mt-4">Auto fill from JSON or HTML</h3>
+                <p class="text-muted small">Paste an exported form (JSON) or the HTML of any form, then click Fill form. Fields, dropdown values, button text and CSS are picked up.</p>
+                <textarea class="form-control font-monospace" id="sfSource" rows="5" aria-label="JSON or HTML" placeholder='{"name": "Demo", "fields": [{"label": "City", "type": "select", "options": ["Pune", "Mumbai"]}]}'></textarea>
+                <button type="button" class="btn btn-outline-secondary btn-sm mt-2" id="sfFill">Fill form</button>
+
+                <h3 class="h6 mt-4">Custom CSS</h3>
+                <p class="text-muted small">Applied only to the public page of this form. Useful classes: <code>.sf-page</code> (background), <code>.card</code>, <code>.form-label</code>, <code>.form-control</code>, <code>.sf-submit</code> (button).</p>
+                <textarea class="form-control font-monospace" id="sfCss" name="custom_css" rows="5" maxlength="10000" aria-label="Custom CSS" placeholder=".sf-submit { border-radius: 30px; }"><?= esc(old('custom_css', $settings['css'] ?? '')) ?></textarea>
 
                 <div class="mt-4">
                     <button class="btn btn-wa" type="submit">Save</button>
@@ -121,18 +173,10 @@ $share = $id > 0 ? \App\Libraries\SmartFormService::publicUrl((string) ($form['s
         </div>
     <?php endif; ?>
 </div>
-<script>
-document.getElementById('sfAddField')?.addEventListener('click', function () {
-    var box = document.getElementById('sfFields');
-    var i = box.querySelectorAll('.sf-field').length;
-    var row = document.createElement('div');
-    row.className = 'row g-2 align-items-end mb-2 sf-field';
-    row.innerHTML = ''
-        + '<div class="col-md-4"><label class="form-label">Label</label><input class="form-control" name="field_label[' + i + ']" required></div>'
-        + '<div class="col-md-3"><label class="form-label">Type</label><select class="form-select" name="field_type[' + i + ']"><option value="text" selected>Text</option><option value="name">Name</option><option value="mobile">Mobile</option><option value="email">Email</option></select></div>'
-        + '<div class="col-md-3"><label class="form-label">Key</label><input class="form-control" name="field_key[' + i + ']" placeholder="city"></div>'
-        + '<div class="col-md-2"><input type="hidden" name="field_required[' + i + ']" value="0"><div class="form-check"><input class="form-check-input" type="checkbox" name="field_required[' + i + ']" value="1"><label class="form-check-label">Required</label></div></div>';
-    box.appendChild(row);
-});
-</script>
+<?= $this->endSection() ?>
+
+<?= $this->section('scripts') ?>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
+<script src="<?= base_url('assets/js/smart-form-builder.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/smart-form-builder.js') ?>"></script>
+<script src="<?= base_url('assets/js/smart-form-fill.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/smart-form-fill.js') ?>"></script>
 <?= $this->endSection() ?>

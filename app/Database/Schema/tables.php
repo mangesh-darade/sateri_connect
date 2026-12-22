@@ -1358,6 +1358,8 @@ return array (
       'status' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'active\'',
       'success_message' => 'varchar(255) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'Thank you. We have received your details.\'',
       'fields' => 'text COLLATE utf8mb4_general_ci',
+      'design' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'classic\'',
+      'settings' => 'text COLLATE utf8mb4_general_ci',
       'created_by' => 'int unsigned DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',

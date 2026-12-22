@@ -45,5 +45,20 @@ check('mobile type stays required', (static function (array $rows): bool {
     return false;
 })($typed));
 
+$drop = SmartFormService::normalizeFields([
+    ['label' => 'Course', 'type' => 'select', 'options' => '[{"key":"php","value":"PHP 8"},{"key":"","value":"Java"},{"key":"php","value":"again"}]'],
+    ['label' => 'Course', 'type' => 'select', 'options' => ['A']],
+    ['label' => 'Mobile', 'type' => 'text'],
+]);
+check('dropdown options are key value with unique keys', $drop[1]['options'] === [['key' => 'php', 'value' => 'PHP 8'], ['key' => 'Java', 'value' => 'Java']]);
+check('same label gets its own key', count(array_unique(array_column($drop, 'key'))) === count($drop) && count($drop) === 4);
+check('text field cannot take the mobile key', $drop[3]['key'] === 'mobile_text');
+
+$demo = SmartFormService::template('demo_booking');
+check('demo template keeps all 12 fields with widths', count($demo['fields']) === 12 && $demo['fields'][0]['width'] === 'half' && count(array_unique(array_column($demo['fields'], 'key'))) === 12);
+check('bad colour is dropped', SmartFormService::normalizeSettings(['color' => 'red;x:y', 'button_text' => ' Go ']) === ['button_text' => 'Go']);
+
+check('custom css cannot close its style tag', ! str_contains(SmartFormService::normalizeSettings(['css' => 'a{}</style><script>'])['css'], '<'));
+
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);

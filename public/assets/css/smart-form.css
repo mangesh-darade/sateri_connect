@@ -1,0 +1,16 @@
+/* Public smart form page: one block per design. */
+.sf-page { min-height: 100vh; background: #f8f9fa; }
+.sf-page .card { border-top: 4px solid var(--sf-color, transparent); }
+.sf-submit { background: var(--sf-color, #198754); border-color: var(--sf-color, #198754); color: #fff; min-height: 44px; }
+.sf-submit:hover, .sf-submit:focus { background: var(--sf-color, #146c43); border-color: var(--sf-color, #146c43); color: #fff; filter: brightness(0.9); }
+
+.sf-design-minimal { background: #fff; }
+.sf-design-minimal .card { border: 0; border-top: 4px solid var(--sf-color, transparent); box-shadow: none !important; }
+.sf-design-minimal .sf-submit { background: var(--sf-color, #212529); border-color: var(--sf-color, #212529); }
+
+.sf-design-dark { background: #121417; }
+.sf-design-dark .card { background: #1c1f24; border-color: #2b3037; border-top-color: var(--sf-color, #2b3037); }
+
+.sf-design-gradient { background: linear-gradient(135deg, #4f46e5, #db2777); }
+.sf-design-gradient .card { border: 0; border-radius: 1rem; }
+.sf-design-gradient .sf-submit { background: var(--sf-color, #4f46e5); border-color: var(--sf-color, #4f46e5); }
