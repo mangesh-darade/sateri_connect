@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -14,8 +15,6 @@ use Throwable;
  */
 class BigDaddyAdsService
 {
-    private const GRAPH = 'https://graph.facebook.com/v21.0';
-
     /** Name of the AI token that asked, written to the activity log. */
     private string $actor = '';
 
@@ -147,6 +146,37 @@ class BigDaddyAdsService
         return in_array($platform, $this->platforms(), true) && $this->service->isConfigured($platform) && ($platform !== 'gads' || $this->service->isConfigured('google'));
     }
 
+    /** True only when Meta says it has no such object for this token (deleted, mistyped or another account's). */
+    public static function isMissingObject(array $body, int $status): bool
+    {
+        $code = (int) ($body['error']['code'] ?? 0);
+
+        return $status === 404 || $code === 803 || ($code === 100 && (int) ($body['error']['error_subcode'] ?? 0) === 33);
+    }
+
+    /** What to tell the user about a failed Meta call. The connection used here is the one saved in BigDaddy. */
+    public static function metaError(array $body, int $status): array
+    {
+        $code = (int) ($body['error']['code'] ?? 0);
+        if ($status === 401 || $code === 190) {
+            return ['ok' => false, 'status' => 502, 'message' => 'The Meta access token is invalid or expired. Update it in BigDaddy.'];
+        }
+        if (in_array($code, [4, 17, 32, 613, 80004], true)) {
+            return ['ok' => false, 'status' => 429, 'message' => 'Meta rate limit reached. Nothing was changed. Try again in a few minutes.'];
+        }
+
+        $permission = $status === 403 || in_array($code, [10, 200, 294], true);
+        if (AdsService::userMessage($body) !== '') {
+            $message = 'Meta says: ' . AdsService::userMessage($body);
+        } elseif ($permission) {
+            $message = 'Meta refused the request. The token needs ads_management permission and access to this ad account.';
+        } else {
+            $message = 'Meta did not accept the request' . ($code > 0 ? ' (error ' . $code . ')' : '') . '. Check the token and ad account in BigDaddy and try again.';
+        }
+
+        return ['ok' => false, 'status' => $permission ? 403 : 502, 'message' => $message];
+    }
+
     private function metaList(): array
     {
         $account   = $this->service->value('meta_ads', 'ad_account_id');
@@ -159,7 +189,7 @@ class BigDaddyAdsService
             }
             [$status, $body] = $this->metaCall('GET', '/act_' . $account . '/campaigns', $params);
             if ($status !== 200) {
-                return ['ok' => false, 'status' => 502, 'message' => 'Meta did not accept the token or ad account. Check both.'];
+                return self::metaError($body, $status);
             }
             foreach (($body['data'] ?? []) as $row) {
                 $campaigns[] = ['id' => (string) ($row['id'] ?? ''), 'name' => (string) ($row['name'] ?? ''), 'status' => strtoupper((string) ($row['effective_status'] ?? ''))];
@@ -177,11 +207,11 @@ class BigDaddyAdsService
     private function metaFind(string $campaignId): array
     {
         [$status, $body] = $this->metaCall('GET', '/' . $campaignId, ['fields' => 'id,name,effective_status,account_id']);
-        if ($status === 400 || $status === 404) {
+        if (self::isMissingObject($body, $status)) {
             return ['ok' => true, 'status' => 200, 'message' => '', 'data' => ['campaign' => null]];
         }
         if ($status !== 200) {
-            return ['ok' => false, 'status' => 502, 'message' => 'Meta did not accept the token or ad account. Check both.'];
+            return self::metaError($body, $status);
         }
         $account = preg_replace('/\D+/', '', (string) ($body['account_id'] ?? '')) ?? '';
         if ($account !== $this->service->value('meta_ads', 'ad_account_id')) {
@@ -194,9 +224,9 @@ class BigDaddyAdsService
 
     private function metaSetStatus(string $campaignId, string $newStatus): array
     {
-        [$status] = $this->metaCall('POST', '/' . $campaignId, ['status' => $newStatus]);
+        [$status, $body] = $this->metaCall('POST', '/' . $campaignId, ['status' => $newStatus]);
         if ($status !== 200) {
-            return ['ok' => false, 'status' => 403, 'message' => 'Meta refused the change. The token needs ads_management permission.'];
+            return self::metaError($body, $status);
         }
 
         return ['ok' => true, 'status' => 200, 'message' => ''];
@@ -207,11 +237,11 @@ class BigDaddyAdsService
         $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
         $options  = ['headers' => ['Authorization' => 'Bearer ' . $this->service->value('meta_ads', 'access_token'), 'Accept' => 'application/json']];
         $options[$method === 'GET' ? 'query' : 'form_params'] = $params;
-        $response = $client->request($method, self::GRAPH . $path, $options);
+        $response = $client->request($method, MetaGraph::base() . $path, $options);
         $status   = $response->getStatusCode();
         $body     = json_decode((string) $response->getBody(), true);
         if ($status >= 400) {
-            log_message('error', 'BigDaddy Meta ads HTTP {code}', ['code' => $status]);
+            log_message('error', 'BigDaddy Meta ads HTTP {http} code {code} subcode {subcode}', ['http' => $status, 'code' => (int) ($body['error']['code'] ?? 0), 'subcode' => (int) ($body['error']['error_subcode'] ?? 0)]);
         }
 
         return [$status, is_array($body) ? $body : []];

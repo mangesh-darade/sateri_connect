@@ -2,6 +2,11 @@
 
 <?= $this->section('content') ?>
 <div class="page-list" id="adsSettingsPage">
+<?php
+$fbPageNames = array_column($fbPages, 'name', 'external_id');
+$pageHint    = $values['page'] === '' && $pageId !== '' ? 'Using ' . ($fbPageNames[$pageId] ?? $pageId) . ' from Social Scheduler' : '';
+?>
+<div style="max-width: 760px;"><?= view('partials/facebook_login_card', ['fbLogin' => $fbLogin, 'adAccount' => $values['token_saved'] && $values['account'] !== '' ? ($conn['account_name'] !== '' ? $conn['account_name'] : 'act_' . $values['account']) : '']) ?></div>
 <div class="card" style="max-width: 760px;">
     <div class="card-header"><h2 class="card-title mb-0">Ad settings</h2></div>
     <div class="card-body py-3">
@@ -9,9 +14,19 @@
             <h3 class="h6">Spending limit</h3>
             <p class="small text-muted">No campaign can have a daily budget above this limit. Ads cannot be launched until you set it.</p>
             <div class="mb-4" style="max-width: 280px;">
-                <label class="form-label" for="adsCap">Maximum daily budget per campaign (INR)</label>
+                <label class="form-label" for="adsCap">Maximum daily budget per campaign (<?= esc($currency) ?>)</label>
                 <input type="number" min="0" step="1" class="form-control" id="adsCap" name="cap" value="<?= esc((string) ($values['cap'] > 0 ? $values['cap'] : ''), 'attr') ?>" placeholder="e.g. 1000">
                 <div class="invalid-feedback"></div>
+            </div>
+            <div class="mb-3" style="max-width: 280px;">
+                <label class="form-label" for="adsMonthlyCap">Maximum spend per month, all campaigns (<?= esc($currency) ?>)</label>
+                <input type="number" min="0" step="1" class="form-control" id="adsMonthlyCap" name="monthly_cap" value="<?= esc((string) ($values['monthly_cap'] > 0 ? $values['monthly_cap'] : ''), 'attr') ?>" placeholder="Empty = no monthly limit">
+                <div class="invalid-feedback"></div>
+                <div class="form-text">A launch is refused when this month's Meta spend, plus the daily budgets of all running campaigns and the new one until month end, would go above it.</div>
+            </div>
+            <div class="form-check mb-4">
+                <input class="form-check-input" type="checkbox" id="adsApproval" name="approval" value="1"<?= $values['approval'] ? ' checked' : '' ?>>
+                <label class="form-check-label" for="adsApproval"><strong>Campaigns need approval</strong> <span class="text-muted small">A campaign is sent for approval and someone with "Approve Ads" (not the person who submitted it) approves it before it can be launched.</span></label>
             </div>
 
             <h3 class="h6">Mode</h3>
@@ -26,7 +41,8 @@
                 </div>
             </div>
 
-            <h3 class="h6">Meta connection (needed for live mode)</h3>
+            <h3 class="h6">Meta ids (needed for live mode)</h3>
+            <p class="small text-muted">Filled in when you choose the ad account in Settings &gt; Connections. Leave the Page and WhatsApp number empty to use the ones already connected in <a href="<?= site_url('settings/connections?tab=social') ?>">Settings &gt; Connections</a> and WhatsApp settings.</p>
             <div class="row g-3 mb-4">
                 <div class="col-md-6">
                     <label class="form-label" for="adsAccount">Ad account ID</label>
@@ -35,13 +51,19 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="adsPage">Facebook Page ID</label>
-                    <input type="text" class="form-control font-monospace" id="adsPage" name="page" value="<?= esc($values['page'], 'attr') ?>">
+                    <input type="text" class="form-control font-monospace" id="adsPage" name="page" list="adsPageList" value="<?= esc($values['page'], 'attr') ?>">
+                    <datalist id="adsPageList">
+                        <?php foreach ($fbPages as $fbPage): ?>
+                            <option value="<?= esc($fbPage['external_id'], 'attr') ?>"><?= esc($fbPage['name']) ?></option>
+                        <?php endforeach; ?>
+                    </datalist>
+                    <?php if ($pageHint !== ''): ?><div class="form-text"><?= esc($pageHint) ?></div><?php endif; ?>
                     <div class="invalid-feedback"></div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="adsWhatsapp">WhatsApp number for the ad</label>
-                    <input type="text" class="form-control" id="adsWhatsapp" name="whatsapp" value="<?= esc($values['whatsapp'], 'attr') ?>" placeholder="919876543210">
-                    <div class="form-text">With country code, digits only.</div>
+                    <input type="text" class="form-control" id="adsWhatsapp" name="whatsapp" value="<?= esc($values['whatsapp'], 'attr') ?>" placeholder="<?= esc($waNumber !== '' ? $waNumber : '919876543210', 'attr') ?>">
+                    <div class="form-text"><?= $values['whatsapp'] === '' && $waNumber !== '' ? 'Using ' . esc($waNumber) . ' from WhatsApp settings' : 'With country code, digits only.' ?></div>
                     <div class="invalid-feedback"></div>
                 </div>
                 <div class="col-md-6">

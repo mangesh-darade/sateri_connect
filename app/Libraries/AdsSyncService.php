@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries;
 
 use App\Models\AdCampaignModel;
+use App\Models\AdCreativeModel;
 use App\Models\AdMetricDailyModel;
 use App\Models\NotificationModel;
 use Throwable;
@@ -16,9 +17,11 @@ use Throwable;
  */
 class AdsSyncService
 {
-    private const MAX_CAMPAIGNS = 50;
+    private const MAX_CAMPAIGNS = 200;
     private const NEAR_CAP      = 0.9;
     private const REJECTED_TEXT = 'Meta did not approve this ad. Open Ads Manager to see the reason, change the ad and create the campaign again.';
+
+    private const PARTLY_TEXT   = 'Meta did not approve some ads of this campaign. The other ads keep running and spending. Open Ads Manager to see the reason.';
 
     public function __construct(private ?AdsService $ads = null)
     {
@@ -32,7 +35,7 @@ class AdsSyncService
     {
         $out = ['campaigns' => 0, 'metrics' => 0, 'alerts' => 0, 'skipped' => ''];
 
-        $conn = $this->ads->connection();
+        $conn = $this->ads->connection(false);
         if (! $this->ads->isLive() || $conn === null) {
             $out['skipped'] = 'not live';
 
@@ -40,9 +43,10 @@ class AdsSyncService
         }
 
         $campaigns = (new AdCampaignModel())
-            ->whereIn('status', ['active', 'paused'])
+            ->whereIn('status', ['active', 'paused', 'rejected', 'error'])
             ->where('is_mock', 0)
             ->where('meta_campaign_id IS NOT NULL', null, false)
+            ->orderBy("status <> 'active'", 'ASC', false) // running campaigns first when there are too many
             ->orderBy('id', 'ASC')
             ->findAll(self::MAX_CAMPAIGNS);
 
@@ -57,7 +61,33 @@ class AdsSyncService
             }
         }
 
+        // The last spend of a campaign that ended arrives later, and still counts for the monthly limit.
+        $ended = (new AdCampaignModel())
+            ->where('status', 'ended')
+            ->where('is_mock', 0)
+            ->where('meta_campaign_id IS NOT NULL', null, false)
+            ->where('updated_at >=', date('Y-m-d H:i:s', time() - 3 * 86400))
+            ->findAll(self::MAX_CAMPAIGNS);
+        foreach ($ended as $c) {
+            try {
+                $out['metrics'] += $this->syncMetrics($c, $conn['token']);
+            } catch (Throwable $e) {
+                log_message('error', 'AdsSyncService ended campaign ' . (int) $c['id'] . ' failed: ' . $e::class);
+            }
+        }
+
         return $out;
+    }
+
+    /** Today in the ad account's time zone, the day Meta reports spend in. */
+    private function accountToday(): string
+    {
+        $zone = (string) service('settingsService')->get('ads_meta_timezone', '');
+        if (! in_array($zone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true)) {
+            return AppDateTime::todayYmd();
+        }
+
+        return (new \DateTimeImmutable('now', new \DateTimeZone($zone)))->format('Y-m-d');
     }
 
     /**
@@ -118,22 +148,67 @@ class AdsSyncService
         $id        = (int) $c['id'];
 
         // The ad end date has passed: it is over whatever Meta says.
-        if ($c['status'] === 'active' && ! empty($c['ends_at']) && strtotime((string) $c['ends_at']) < time()) {
+        if (in_array($c['status'], ['active', 'rejected'], true) && ! empty($c['ends_at']) && AdsService::timestamp((string) $c['ends_at']) < time()) {
             $campaigns->update($id, ['status' => 'ended']);
 
             return 0;
         }
 
-        $res = $this->ads->read((string) ($c['meta_ad_id'] ?: $c['meta_campaign_id']), $token, ['fields' => 'effective_status']);
-        if (! $res['ok']) {
-            return $this->readFailedAlert($c, (string) $res['message']);
-        }
-        $new = self::mapEffectiveStatus((string) ($res['data']['effective_status'] ?? ''));
-        if ($new === null || $new === $c['status']) {
-            return 0;
+        $new      = null;
+        $partly   = false;
+        $advanced = ($c['builder'] ?? 'simple') === 'advanced';
+        if ($advanced) {
+            // Campaign builder: the ads sit in ad_creatives. Only when all are rejected nothing runs any more.
+            $ads      = (new AdCreativeModel())->where('campaign_id', $id)->where('meta_ad_id IS NOT NULL')->findAll(100);
+            $rejected = 0;
+            $unread   = 0;
+            foreach ($ads as $ad) {
+                $res = $this->ads->read((string) $ad['meta_ad_id'], $token, ['fields' => 'effective_status']);
+                if (! $res['ok']) {
+                    $unread++;
+                } elseif (self::mapEffectiveStatus((string) ($res['data']['effective_status'] ?? '')) === 'rejected') {
+                    $rejected++;
+                }
+            }
+            if ($rejected > 0 && $rejected === count($ads)) {
+                $new = 'rejected';
+            } else {
+                // An ad that could not be read keeps the earlier warning, so it is not sent again next time.
+                $partly = $rejected > 0 || ($unread > 0 && $c['last_error'] === self::PARTLY_TEXT);
+            }
         }
 
-        $campaigns->update($id, ['status' => $new, 'last_error' => $new === 'rejected' ? self::REJECTED_TEXT : null]);
+        if ($new === null) {
+            $res = $this->ads->read((string) ($c['meta_ad_id'] ?: $c['meta_campaign_id']), $token, ['fields' => 'effective_status']);
+            if (! $res['ok']) {
+                return $this->readFailedAlert($c, (string) $res['message']);
+            }
+            $new = self::mapEffectiveStatus((string) ($res['data']['effective_status'] ?? ''));
+            if ($advanced && $new === 'rejected') {
+                // The campaign itself has an issue but not all its ads are rejected, so it can still spend.
+                $new    = 'active';
+                $partly = true;
+            }
+        }
+
+        if ($c['status'] === 'error' && $new !== 'active') {
+            return 0; // an unfinished launch: keep its message until it is launched again
+        }
+
+        $alerts = 0;
+        if ($partly && $c['last_error'] !== self::PARTLY_TEXT) {
+            $campaigns->update($id, ['last_error' => self::PARTLY_TEXT]);
+            $this->notify($c, 'Some ads rejected', '"' . $c['name'] . '": ' . self::PARTLY_TEXT, 'danger');
+            $alerts = 1;
+        } elseif (! $partly && $c['last_error'] === self::PARTLY_TEXT) {
+            $campaigns->update($id, ['last_error' => null]);
+        }
+        if ($new === null || $new === $c['status']) {
+            return $alerts;
+        }
+
+        $error = $partly ? self::PARTLY_TEXT : null;
+        $campaigns->update($id, ['status' => $new, 'last_error' => $new === 'rejected' ? self::REJECTED_TEXT : $error]);
         log_activity('sync', 'ads', 'Ad campaign status changed to ' . $new, ['campaign_id' => $id]);
 
         if ($new === 'rejected') {
@@ -142,7 +217,7 @@ class AdsSyncService
             return 1;
         }
 
-        return 0;
+        return $alerts;
     }
 
     /**
@@ -152,10 +227,12 @@ class AdsSyncService
      */
     private function syncMetrics(array $c, string $token): int
     {
-        $res = $this->ads->read((string) $c['meta_campaign_id'] . '/insights', $token, [
+        $today = $this->accountToday();
+        $res   = $this->ads->read((string) $c['meta_campaign_id'] . '/insights', $token, [
             'fields'         => 'spend,impressions,reach,clicks,actions,date_start',
             'time_increment' => 1,
-            'date_preset'    => 'last_7d',
+            // The last_7d preset leaves out today, and the spend alert needs it.
+            'time_range'     => json_encode(['since' => date('Y-m-d', (int) strtotime($today . ' -7 days')), 'until' => $today]),
             'limit'          => 10,
         ]);
         if (! $res['ok']) {
@@ -193,7 +270,7 @@ class AdsSyncService
         if ($cap <= 0) {
             return 0;
         }
-        $today = (new AdMetricDailyModel())->where('campaign_id', (int) $c['id'])->where('metric_date', date('Y-m-d'))->first();
+        $today = (new AdMetricDailyModel())->where('campaign_id', (int) $c['id'])->where('metric_date', $this->accountToday())->first();
         if (! $today || (int) $today['spend_minor'] < (int) round($cap * self::NEAR_CAP)) {
             return 0;
         }

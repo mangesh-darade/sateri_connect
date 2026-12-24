@@ -53,5 +53,9 @@ check('disapproved maps to rejected', AdsSyncService::mapEffectiveStatus('DISAPP
 check('archived maps to ended', AdsSyncService::mapEffectiveStatus('ARCHIVED') === 'ended');
 check('in review leaves the status alone', AdsSyncService::mapEffectiveStatus('PENDING_REVIEW') === null && AdsSyncService::mapEffectiveStatus('') === null);
 
+// Conversions API names for business messaging
+check('Lead is sent as LeadSubmitted', App\Libraries\MetaConversionsService::metaEventName('Lead') === 'LeadSubmitted');
+check('Purchase keeps its name', App\Libraries\MetaConversionsService::metaEventName('Purchase') === 'Purchase');
+
 echo PHP_EOL . "$pass passed, $fail failed" . PHP_EOL;
 exit($fail > 0 ? 1 : 0);

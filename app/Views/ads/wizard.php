@@ -1,7 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('content') ?>
-<div class="page-list" id="adsWizard" data-cap="<?= esc((string) $cap, 'attr') ?>" data-mode="<?= esc($mode, 'attr') ?>">
+<div class="page-list" id="adsWizard" data-currency="<?= esc($currency, 'attr') ?>" data-cap="<?= esc((string) $cap, 'attr') ?>" data-mode="<?= esc($mode, 'attr') ?>">
 
 <?php if ($mode === 'mock'): ?>
     <div class="alert alert-info small">Test mode is on: nothing is sent to Meta and no money is spent.</div>
@@ -37,7 +37,7 @@
                     <input type="text" class="form-control" id="adName" maxlength="150">
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label" for="adBudget">Daily budget (INR)</label>
+                    <label class="form-label" for="adBudget">Daily budget (<?= esc($currency) ?>)</label>
                     <input type="number" min="1" step="1" class="form-control" id="adBudget">
                     <div class="form-text" id="adBudgetNote"></div>
                 </div>
@@ -80,15 +80,36 @@
                 <div class="card-header"><h2 class="card-title mb-0">Who will see it</h2></div>
                 <div class="card-body py-3">
                     <p class="small text-muted" id="adAudienceNote"></p>
-                    <div class="row g-3">
+                    <?php if (! empty($audiences)): ?>
+                    <div class="mb-3">
+                        <label class="form-label">Saved audience <span class="text-muted small">(optional, replaces the fields below)</span></label>
+                        <select class="form-select" id="adAudienceId">
+                            <option value="">Use the audience below</option>
+                            <?php foreach ($audiences as $a): ?><option value="<?= (int) $a['id'] ?>"><?= esc($a['name']) ?></option><?php endforeach; ?>
+                        </select>
+                    </div>
+                    <?php endif; ?>
+                    <div class="mb-3">
+                        <label class="form-label" for="adPostId">Facebook post to run as the ad <span class="text-muted small"><?= $mode === 'live' ? '(needed for a live ad)' : '(optional)' ?></span></label>
+                        <select class="form-select" id="adPostId">
+                            <option value="">No post (test mode only)</option>
+                            <?php foreach ($posts as $p): ?><option value="<?= esc($p['id'], 'attr') ?>"><?= esc($p['label']) ?></option><?php endforeach; ?>
+                        </select>
+                        <div class="form-text"><?= empty($posts) ? 'No published post found for your Page. Publish one from Social, or use Advanced campaign to make an ad from a photo.' : 'Meta shows the post with its own text and photo, not the ad text above.' ?></div>
+                    </div>
+                    <div class="row g-3" id="adAudienceFields">
                         <div class="col-md-6"><label class="form-label">Countries <span class="text-muted small">(codes or names, comma separated)</span></label><input type="text" class="form-control" id="audCountries"></div>
-                        <div class="col-md-6"><label class="form-label">Cities <span class="text-muted small">(comma separated)</span></label><input type="text" class="form-control" id="audCities"></div>
+                        <div class="col-md-6"><label class="form-label">Cities <span class="text-muted small">(comma separated)</span></label><input type="text" class="form-control" id="audCities">
+                            <div class="form-text">This wizard cannot target cities: leave empty, or make a city audience in <a href="<?= site_url('ads/audiences') ?>" target="_blank" rel="noopener">Ads &gt; Audiences</a>, reload this page and pick it above.</div>
+                        </div>
                         <div class="col-md-3"><label class="form-label">Age from</label><input type="number" min="18" max="65" class="form-control" id="audAgeMin"></div>
                         <div class="col-md-3"><label class="form-label">Age to</label><input type="number" min="18" max="65" class="form-control" id="audAgeMax"></div>
                         <div class="col-md-6"><label class="form-label">Gender</label>
                             <select class="form-select" id="audGender"><option value="all">All</option><option value="male">Men</option><option value="female">Women</option></select>
                         </div>
-                        <div class="col-12"><label class="form-label">Interests <span class="text-muted small">(comma separated)</span></label><input type="text" class="form-control" id="audInterests"></div>
+                        <div class="col-12"><label class="form-label">Interests <span class="text-muted small">(comma separated)</span></label><input type="text" class="form-control" id="audInterests">
+                            <div class="form-text">This wizard does not send interests to Meta. For interest targeting, make an audience in <a href="<?= site_url('ads/audiences') ?>" target="_blank" rel="noopener">Ads &gt; Audiences</a> and pick it above.</div>
+                        </div>
                     </div>
                     <div class="alert alert-warning small mt-3 mb-0 d-none" id="adSpecialNote"></div>
                 </div>

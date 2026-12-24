@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ads Manager - design demo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Onest:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--b50:#e6f0f1;--b100:#d3e3e4;--b400:#4f9ba3;--b500:#1a5f66;--b800:#0f3b40;--line:#e6e8ea;--radius:12px}
+body{font-family:'DM Sans',system-ui,sans-serif;background:#f4f5f4;font-size:14px}
+h1,h2,h3{font-family:'Onest','DM Sans',sans-serif}
+.btn-wa{background:linear-gradient(180deg,var(--b400),var(--b500));border:0;color:#fff;font-weight:600}
+.btn-wa:hover{color:#fff;filter:brightness(1.06)}
+.topbar{position:sticky;top:0;z-index:1010;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px}
+.layout{display:grid;grid-template-columns:240px minmax(0,1fr) 340px;gap:16px;padding:16px;align-items:start}
+@media(max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}.side{position:static!important;max-height:none!important}}
+.side{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow:auto}
+.card{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:14px}
+.card-header{background:#fff;border-bottom:1px solid var(--line);font-weight:700;border-radius:var(--radius) var(--radius) 0 0!important}
+.node{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:7px 8px;border-radius:8px}
+.node.active{background:var(--b50);color:var(--b800);font-weight:600}
+.node.l1{padding-left:24px}.node.l2{padding-left:44px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer;background:#fff;height:100%;width:100%;text-align:left}
+.opt.active{border-color:var(--b500);background:var(--b50);box-shadow:0 0 0 1px var(--b500)}
+.opt i{color:var(--b500)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--b50);border:1px solid var(--b100);border-radius:20px;padding:2px 10px;margin:2px;font-size:13px}
+.chip.ex{background:#fdeceb;border-color:#f5c6c2}.chip.and{background:#fff6dd;border-color:#ffe39a}
+.chip button{border:0;background:none;padding:0;line-height:1}
+#map{height:280px;border-radius:10px;z-index:0}
+.grid-time{display:grid;grid-template-columns:44px repeat(8,1fr);gap:3px;font-size:12px}
+.grid-time button{border:1px solid var(--line);background:#fff;border-radius:4px;height:22px}
+.grid-time button.on{background:var(--b500);border-color:var(--b500)}
+.phone{border:8px solid #16181b;border-radius:28px;background:#fff;overflow:hidden;width:290px;max-width:100%;margin:0 auto}
+.media{background:linear-gradient(135deg,var(--b100),var(--b400));display:flex;align-items:center;justify-content:center;color:#fff;aspect-ratio:1/1;background-size:cover;background-position:center}
+.media video{width:100%;height:100%;object-fit:cover}
+.phone.tall .media{aspect-ratio:9/16}
+.story-over{position:relative}.story-over .txt{position:absolute;left:0;right:0;bottom:0;padding:12px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
+.ck{display:flex;gap:8px;padding:3px 0}.ck .fa-circle-check{color:#198754}.ck .fa-circle-exclamation{color:#c98a00}
+.tag{display:none;font-size:10px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:6px;vertical-align:middle}
+.tag.have{background:#d9f2e3;color:#0f5f34}.tag.new{background:#ffe9c2;color:#7a4b00}
+body.status .tag{display:inline-block}
+.toastx{position:fixed;right:16px;bottom:16px;background:var(--b800);color:#fff;padding:12px 16px;border-radius:10px;z-index:3000;display:none}
+</style>
+</head>
+<body>
+
+<div class="topbar d-flex flex-wrap align-items-center gap-2">
+  <div class="me-auto d-flex flex-wrap align-items-center gap-2">
+    <i class="fas fa-bullhorn text-secondary"></i>
+    <input id="cName" class="form-control form-control-sm fw-bold" style="width:260px" value="Diwali offer - WhatsApp leads" aria-label="Campaign name">
+    <span class="badge text-bg-secondary">Draft</span>
+    <span class="text-muted small">Design demo. Nothing is sent to Meta.</span>
+  </div>
+  <div class="form-check form-switch me-2 mb-0"><input class="form-check-input" type="checkbox" id="sw"><label class="form-check-label small" for="sw">Show what is built / new</label></div>
+  <button class="btn btn-outline-secondary btn-sm js-demo" data-msg="Draft saved (demo)">Save draft</button>
+  <button class="btn btn-wa btn-sm" data-bs-toggle="modal" data-bs-target="#review"><i class="fas fa-rocket me-1"></i>Review &amp; publish</button>
+</div>
+
+<div class="layout">
+  <aside class="side">
+    <div class="card"><div class="card-body p-2" id="tree"></div></div>
+    <div class="card"><div class="card-header">Ready to publish <span id="score" class="float-end"></span></div><div class="card-body py-2" id="checks"></div></div>
+  </aside>
+
+  <main id="panel"></main>
+
+  <aside class="side">
+    <div class="card">
+      <div class="card-header">Preview<span class="tag new">NEW</span></div>
+      <div class="card-body">
+        <div class="btn-group btn-group-sm w-100 mb-2" id="pvTabs">
+          <button class="btn btn-outline-secondary active" data-pv="fb">FB feed</button>
+          <button class="btn btn-outline-secondary" data-pv="ig">IG feed</button>
+          <button class="btn btn-outline-secondary" data-pv="story">Story</button>
+          <button class="btn btn-outline-secondary" data-pv="reel">Reel</button>
+        </div>
+        <div id="preview"></div>
+      </div>
+    </div>
+    <div class="card"><div class="card-header">Summary<span class="tag new">NEW</span></div><div class="card-body" id="summary"></div></div>
+  </aside>
+</div>
+
+<div class="modal fade" id="review" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h2 class="h5 modal-title">Review &amp; publish</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body" id="reviewBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline-secondary js-demo" data-msg="Sent for approval (demo)">Send for approval</button>
+      <button class="btn btn-wa js-demo" id="publish" data-msg="Published as paused (demo). Nothing was sent to Meta.">Publish (paused)</button>
+    </div>
+  </div></div>
+</div>
+<div class="toastx" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function ($) {
+  var HAVE = '<span class="tag have">BUILT</span>', NEW = '<span class="tag new">NEW</span>';
+  var DAILY_LIMIT = 2000, MONTH_LIMIT = 30000;
+  var OBJ = [
+    ['awareness', 'Awareness', 'eye', 'Show to many people nearby'],
+    ['traffic', 'Traffic', 'arrow-pointer', 'Send people to a website or chat'],
+    ['engagement', 'Messages & engagement', 'comments', 'WhatsApp, Messenger, Instagram chats'],
+    ['leads', 'Leads', 'clipboard-list', 'Instant form or WhatsApp leads'],
+    ['sales', 'Sales', 'cart-shopping', 'Purchases tracked by pixel'],
+    ['app', 'App installs', 'mobile-screen', 'Coming later']
+  ];
+  var DEST = { awareness: ['No destination'], traffic: ['Website', 'WhatsApp', 'Messenger'], engagement: ['WhatsApp', 'Messenger', 'Instagram Direct', 'Post engagement'],
+    leads: ['Instant form', 'WhatsApp', 'Website', 'Phone call'], sales: ['Website', 'WhatsApp'] };
+  var CTA = { 'WhatsApp': ['Send WhatsApp message'], 'Messenger': ['Send message'], 'Instagram Direct': ['Send message'], 'Website': ['Learn more', 'Shop now', 'Sign up', 'Get quote', 'Contact us'],
+    'Instant form': ['Sign up', 'Apply now', 'Get quote', 'Subscribe'], 'Phone call': ['Call now'], 'Post engagement': ['Learn more'], 'No destination': ['Learn more'] };
+  var CHAT = ['WhatsApp', 'Messenger', 'Instagram Direct'];
+  var SUGGEST = {
+    Interests: ['Online shopping', 'Entrepreneurship', 'Real estate', 'Fitness', 'Cooking', 'Organic food', 'Wedding planning', 'Small business'],
+    Behaviours: ['Engaged shoppers', 'Frequent travellers', 'Returned from travel', 'Android phone users'],
+    Demographics: ['Parents (children 0-5)', 'Newly engaged', 'College graduate', 'Recently moved', 'Birthday this month'],
+    Work: ['Job title: Business Owner', 'Job title: Doctor', 'Industry: IT and technical services']
+  };
+  var IDEAS = { 'Shop owners': ['Small business', 'Job title: Business Owner'], 'Doctors': ['Job title: Doctor'], 'Property buyers': ['Real estate'], 'Home cooks': ['Cooking', 'Organic food'] };
+  var TPL = {
+    'WhatsApp leads for a local shop': { objective: 'engagement', dest: 'WhatsApp', budget: 500, radius: 5, places: ['Around my shop'], inc: ['Online shopping'] },
+    'Website sales': { objective: 'sales', dest: 'Website', budget: 800, radius: 10, places: ['All Maharashtra'], inc: ['Engaged shoppers'] },
+    'Lead form': { objective: 'leads', dest: 'Instant form', budget: 600, radius: 15, places: ['Pune district'], inc: ['Real estate'] },
+    'Boost a post': { objective: 'engagement', dest: 'Post engagement', budget: 200, radius: 10, places: ['Pune district'], inc: [], format: 'Existing post' },
+    'Festival offer': { objective: 'engagement', dest: 'WhatsApp', budget: 1000, radius: 40, places: ['All Maharashtra'], inc: ['Cooking', 'Organic food'] }
+  };
+  var BIDS = ['Highest volume (no cap)', 'Cost per result goal (cost cap)', 'Bid cap (manual bidding)'];
+
+  var state = { objective: 'engagement', budgetAt: 'Each ad set', special: 'None', ab: false, abType: 'Test two audiences', campType: 'Daily', campBudget: 1000,
+    tMode: 'inc', pMode: 'places', sel: { type: 'campaign', s: 0, a: 0 }, pv: 'fb', sets: [] };
+
+  function newAd(n) {
+    return { name: 'Ad ' + n, format: 'Single image', page: 'Your Page', ig: 'Linked to the Page', text: 'Pure Hapus mango pulp, straight from Ratnagiri. Order on WhatsApp today.', headline: 'Festival offer - 12 tins',
+      desc: 'Free delivery in Pune', cta: 'Send WhatsApp message', img: '', video: false, hello: 'Hi! I want to know about the festival offer.', url: 'https://example.com/offer', src: 'meta', camp: 'diwali_offer', tag: 'image_a',
+      x1: 'Welcome and price list', x2: 'Round robin', x3: 'New lead', x4: 'After 1 day', notify: true };
+  }
+  function newSet(n) {
+    return { name: 'Ad set ' + n, dest: 'WhatsApp', goal: 'Start a conversation', budget: 500, type: 'Daily', bid: BIDS[0], bidAmt: '', start: '2026-12-26', end: '2027-01-05', radius: 10, ageMin: 25, ageMax: 55,
+      gender: 'All', lang: 'Marathi, Hindi', places: ['Pune district'], exPlaces: [], inc: ['Cooking'], and: [], advantage: false, autoPlace: true, pl: {}, own: { exCust: true }, slots: {}, pin: [18.5204, 73.8567], ads: [newAd(1)] };
+  }
+  state.sets.push(newSet(1));
+
+  function goals(dest) {
+    if (CHAT.indexOf(dest) !== -1) { return ['Start a conversation']; }
+    if (dest === 'Post engagement') { return ['Engage with the post']; }
+    if (dest === 'Instant form') { return ['Submit a lead']; }
+    if (dest === 'Phone call') { return ['Receive a call']; }
+    if (dest === 'No destination') { return ['Reach', 'Ad recall', 'Video views']; }
+    if (state.objective === 'sales') { return ['Purchase', 'Add to cart']; }
+    if (state.objective === 'leads') { return ['Submit a lead']; }
+    return ['Click the link', 'Open the landing page'];
+  }
+  function set() { return state.sets[state.sel.s]; }
+  function ad() { return set().ads[state.sel.a] || set().ads[0]; }
+  function copy(o) { return JSON.parse(JSON.stringify(o)); }
+  function campaignBudget() { return state.budgetAt === 'Campaign'; }
+  function esc(v) { return $('<div>').text(v).html().replace(/"/g, '&quot;'); }
+  function toast(m) { $('#toast').text(m).stop(true, true).fadeIn(150).delay(2200).fadeOut(300); }
+  function card(title, tag, body) { return '<div class="card"><div class="card-header">' + title + (tag || '') + '</div><div class="card-body">' + body + '</div></div>'; }
+  function options(list, cur) { return $.map(list, function (o) { return '<option' + (o === cur ? ' selected' : '') + '>' + o + '</option>'; }).join(''); }
+  function chips(list, key, cls) { return $.map(list, function (v, i) { return '<span class="chip ' + (cls || '') + '">' + esc(v) + ' <button type="button" class="js-del" data-key="' + key + '" data-i="' + i + '" aria-label="Remove">&times;</button></span>'; }).join('') || '<span class="text-muted small">None</span>'; }
+  function input(label, key, val, type, col, tag) { return '<div class="col-md-' + (col || 4) + '"><label class="form-label">' + label + (tag || '') + '</label><input class="form-control js-f" data-key="' + key + '" type="' + (type || 'text') + '" value="' + esc(val) + '"></div>'; }
+  function select(label, key, list, cur, col, tag, redraw) { return '<div class="col-md-' + (col || 4) + '"><label class="form-label">' + label + (tag || '') + '</label><select class="form-select js-f" data-key="' + key + '"' + (redraw ? ' data-redraw="1"' : '') + '>' + options(list, cur) + '</select></div>'; }
+  function check(label, key, on, tag, redraw) { var id = 'f_' + key.replace(/[^a-z0-9]/gi, '_'); return '<div class="form-check"><input class="form-check-input js-f" type="checkbox" id="' + id + '" data-key="' + key + '"' + (redraw ? ' data-redraw="1"' : '') + (on ? ' checked' : '') + '><label class="form-check-label" for="' + id + '">' + label + (tag || '') + '</label></div>'; }
+  function toolbar(title, kind, only) { return '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><h2 class="h5 mb-0 me-auto">' + title + '</h2><button type="button" class="btn btn-outline-secondary btn-sm js-dup" data-k="' + kind + '"><i class="fas fa-copy me-1"></i>Duplicate</button><button type="button" class="btn btn-outline-danger btn-sm js-remove" data-k="' + kind + '"' + (only ? ' disabled' : '') + '><i class="fas fa-trash me-1"></i>Delete</button></div>'; }
+
+  /* ---------- Campaign ---------- */
+  function campaignPanel() {
+    var t = $.map(TPL, function (v, n) { return '<button type="button" class="btn btn-outline-secondary btn-sm me-1 mb-1 js-tpl">' + n + '</button>'; }).join('');
+    var o = $.map(OBJ, function (x) { return '<div class="col-6 col-lg-4"><button type="button" class="opt js-obj' + (x[0] === state.objective ? ' active' : '') + '" data-v="' + x[0] + '"><i class="fas fa-' + x[2] + ' me-2"></i><strong>' + x[1] + '</strong>' + (x[0] === 'app' ? NEW : HAVE) + '<span class="d-block small text-muted">' + x[3] + '</span></button></div>'; }).join('');
+    var budget = campaignBudget() ? select('Budget type', 'c.campType', ['Daily', 'Lifetime'], state.campType, 6) + input('Campaign amount (INR)', 'c.campBudget', state.campBudget, 'number', 6) : '';
+    return card('Start from a ready template', NEW, t + '<div class="form-text">One click fills objective, destination, audience and budget. You change only what you need.</div>')
+      + card('Objective', '', '<div class="row g-2">' + o + '</div>')
+      + card('Campaign settings', '', '<div class="row g-3">'
+        + select('Special ad category', 'c.special', ['None', 'Housing', 'Employment', 'Financial products and services', 'Social issues, elections or politics'], state.special, 6, HAVE)
+        + select('Budget is set on', 'c.budgetAt', ['Each ad set', 'Campaign'], state.budgetAt, 6, NEW, true) + budget
+        + '<div class="col-md-6">' + check('A/B test', 'c.ab', state.ab, NEW, true) + (state.ab ? '<select class="form-select form-select-sm mt-1 js-f" data-key="c.abType">' + options(['Test two audiences', 'Test two creatives', 'Test placements'], state.abType) + '</select>' : '') + '</div></div>');
+  }
+
+  /* ---------- Ad set ---------- */
+  function setPanel() {
+    var s = set(), grid = '<div class="grid-time"><span></span>' + $.map([0, 3, 6, 9, 12, 15, 18, 21], function (h) { return '<span class="text-center">' + h + 'h</span>'; }).join('');
+    $.each(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], function (i, d) {
+      grid += '<span>' + d + '</span>';
+      for (var h = 0; h < 8; h++) { var k = i + '-' + h, on = s.slots[k] === undefined ? h > 1 : s.slots[k]; grid += '<button type="button" class="js-slot' + (on ? ' on' : '') + '" data-k="' + k + '" aria-pressed="' + on + '" aria-label="' + d + ' ' + (h * 3) + ' hours"></button>'; }
+    });
+    grid += '</div>';
+    var sug = $.map(SUGGEST, function (list, cat) { return '<div class="mb-1"><span class="small text-muted me-1">' + cat + (cat === 'Demographics' ? NEW : HAVE) + '</span>' + $.map(list, function (v) { return '<button type="button" class="btn btn-outline-secondary btn-sm py-0 me-1 mb-1 js-add">' + v + '</button>'; }).join('') + '</div>'; }).join('');
+    var ideas = $.map(IDEAS, function (v, k) { return '<button type="button" class="btn btn-outline-secondary btn-sm me-1 mb-1 js-idea">' + k + '</button>'; }).join('');
+    var money = campaignBudget() ? '<div class="col-12"><div class="alert alert-info py-2 mb-0">The budget is set on the campaign. Meta shares it between the ad sets.</div></div>'
+      : select('Budget type', 'type', ['Daily', 'Lifetime'], s.type, 4, '', true) + input('Amount (INR)', 'budget', s.budget, 'number');
+    var manual = $.map({ Platforms: ['Facebook', 'Instagram', 'Messenger', 'Audience Network'], 'Facebook places': ['Feed', 'Stories', 'Reels', 'Search', 'Marketplace'], 'Instagram places': ['Feed', 'Stories', 'Reels', 'Explore'], Devices: ['Mobile', 'Desktop'] },
+      function (list, title) { return '<div class="col-md-3"><div class="fw-semibold small">' + title + '</div>' + $.map(list, function (v) { var k = (title + v).replace(/[^a-z]/gi, ''); return check(v, 'pl.' + k, s.pl[k] !== false); }).join('') + '</div>'; }).join('');
+
+    return toolbar(esc(s.name), 'set', state.sets.length === 1)
+      + card('Where people go', HAVE, '<div class="row g-3">' + input('Ad set name', 'name', s.name) + select('Destination', 'dest', DEST[state.objective], s.dest, 4, '', true)
+        + select('Show the ad to people most likely to', 'goal', goals(s.dest), s.goal) + '</div><div class="small mt-1"><span class="tag new">NEW destinations: WhatsApp for Sales; Website and Phone call for Leads</span></div>')
+      + card('Budget, bid and schedule', HAVE, '<div class="row g-3">' + money + select('Bid strategy', 'bid', BIDS, s.bid, 4, '', true) + (s.bid === BIDS[0] ? '' : input('Cap amount (INR)', 'bidAmt', s.bidAmt, 'number'))
+        + '</div><div class="row g-3 mt-0">' + input('Start date', 'start', s.start, 'date') + input('End date', 'end', s.end, 'date') + '</div><div class="mt-3 mb-1 fw-semibold">Show ads only at these hours' + NEW + '</div>' + ((campaignBudget() ? state.campType : s.type) === 'Lifetime' ? grid : '')
+        + '<div class="form-text">Meta allows fixed days and hours only with a Lifetime budget.</div>')
+      + card('Locations', HAVE, '<div class="mb-2">' + $.map(['Around my shop', 'Pune district', 'All Maharashtra', 'PIN code 411045'], function (p) { return '<button type="button" class="btn btn-outline-secondary btn-sm me-1 mb-1 js-place">' + p + '</button>'; }).join('') + '</div>'
+        + '<div class="row g-2 mb-2"><div class="col-md-8"><input class="form-control" id="pSearch" placeholder="Type a village, city or PIN and press Enter"></div><div class="col-md-4"><select class="form-select js-f" data-key="c.pMode"><option value="places"' + (state.pMode === 'places' ? ' selected' : '') + '>Include</option><option value="exPlaces"' + (state.pMode === 'exPlaces' ? ' selected' : '') + '>Exclude</option></select></div></div>'
+        + '<div id="map"></div><label class="form-label mt-2" for="radius">Radius around the pin: <strong id="radTxt">' + s.radius + ' km</strong></label><input type="range" class="form-range" id="radius" min="1" max="80" value="' + s.radius + '">'
+        + '<div><span class="small text-muted">Include:</span> ' + chips(s.places, 'places') + '</div><div class="mt-1"><span class="small text-muted">Exclude:</span> ' + chips(s.exPlaces, 'exPlaces', 'ex') + '</div>'
+        + '<div class="form-text">Click the map to move the pin.</div>')
+      + card('People', HAVE, '<div class="row g-3">' + input('Age from', 'ageMin', s.ageMin, 'number', 3) + input('Age to', 'ageMax', s.ageMax, 'number', 3) + select('Gender', 'gender', ['All', 'Women', 'Men'], s.gender, 3)
+        + select('Language', 'lang', ['Marathi, Hindi', 'Marathi', 'Hindi', 'English', 'All'], s.lang, 3) + '</div><div class="mt-2">' + check('Advantage+ audience: let Meta go beyond these choices when it finds better results', 'advantage', s.advantage, HAVE) + '</div>')
+      + card('Interests, behaviour, work', '', '<div class="mb-2">Quick ideas: ' + ideas + '</div>'
+        + '<div class="row g-2 mb-2"><div class="col-md-8"><input class="form-control" id="tSearch" placeholder="Type and press Enter to add"></div><div class="col-md-4"><select class="form-select js-f" data-key="c.tMode"><option value="inc"' + (state.tMode === 'inc' ? ' selected' : '') + '>Include (any of these)</option><option value="and"' + (state.tMode === 'and' ? ' selected' : '') + '>Narrow: must also match</option></select></div></div>' + sug
+        + '<hr><div><span class="small text-muted">Include:</span> ' + chips(s.inc, 'inc') + '</div><div class="mt-1"><span class="small text-muted">Must also match' + NEW + ':</span> ' + chips(s.and, 'and', 'and') + '</div>'
+        + '<div class="form-text">Meta no longer allows excluding interests. To leave people out, use places or your own audiences.</div>')
+      + card('Your own audiences', NEW, '<div class="row"><div class="col-md-6">' + check('Exclude people already in my Contacts', 'own.exCust', s.own.exCust) + check('Chatted on WhatsApp in last 30 days', 'own.chat', s.own.chat) + check('Visited my website', 'own.web', s.own.web) + '</div><div class="col-md-6">' + check('Opened the lead form, did not submit', 'own.form', s.own.form) + check('Watched half of my video', 'own.video', s.own.video) + check('Lookalike of my best customers', 'own.look', s.own.look, '', true)
+        + (s.own.look ? '<label class="form-label small mb-0">Lookalike size: <strong id="lookTxt">' + (s.own.size || 2) + '%</strong></label><input type="range" class="form-range js-f" data-key="own.size" min="1" max="10" value="' + (s.own.size || 2) + '"><div class="form-text">1% = most similar, 10% = wider.</div>' : '') + '</div></div><div class="form-text">Uploading contacts to Meta needs their consent.</div>')
+      + card('Placements', HAVE, check('Automatic (Meta chooses) - recommended', 'autoPlace', s.autoPlace, '', true) + (s.autoPlace ? '' : '<div class="row mt-2">' + manual + '</div>'));
+  }
+
+  /* ---------- Ad ---------- */
+  function adPanel() {
+    var a = ad(), s = set();
+    var fmt = $.map([['Single image', 'image', HAVE], ['Existing post', 'thumbtack', HAVE], ['Video', 'video', NEW], ['Carousel', 'images', NEW]], function (f) { return '<div class="col-6 col-lg-3"><button type="button" class="opt js-fmt' + (f[0] === a.format ? ' active' : '') + '" data-v="' + f[0] + '"><i class="fas fa-' + f[1] + ' me-2"></i>' + f[0] + f[2] + '</button></div>'; }).join('');
+    var media = a.format === 'Existing post' ? '<div class="col-12"><label class="form-label">Post to boost</label><select class="form-select"><option>Choose a Facebook or Instagram post</option></select></div>'
+      : '<div class="col-12"><label class="form-label" for="media">Image or video</label><input type="file" class="form-control" id="media" accept="image/*,video/*"><div class="form-text">1080 x 1080 for feed, 1080 x 1920 for story and reel.' + (a.img ? ' A file is added.' : '') + '</div></div>';
+    var link = s.dest === 'Website'
+      ? card('Website and tracking', NEW, '<div class="row g-3">' + input('Website link', 'ad.url', a.url, 'url', 12) + input('Source tag', 'ad.src', a.src) + input('Campaign tag', 'ad.camp', a.camp) + input('Ad tag', 'ad.tag', a.tag) + '</div><div class="form-text">The tags are added to the link so a form visitor can be traced to this ad.</div>')
+      : '';
+    var hello = CHAT.indexOf(s.dest) === -1 ? '' : card('Chat opening message', NEW, '<textarea class="form-control mb-2 js-f" data-key="ad.hello" rows="2" aria-label="Opening message">' + esc(a.hello) + '</textarea><div class="small text-muted">Quick buttons shown in the chat: <span class="chip">Price list</span><span class="chip">Order now</span><span class="chip">Talk to us</span></div>');
+    return toolbar(esc(a.name), 'ad', s.ads.length === 1)
+      + card('Identity and format', '', '<div class="row g-3 mb-2">' + input('Ad name', 'ad.name', a.name) + select('Facebook Page', 'ad.page', ['Your Page'], a.page) + select('Instagram account', 'ad.ig', ['Linked to the Page'], a.ig) + '</div><div class="row g-2">' + fmt + '</div>')
+      + card('Media and text', '', '<div class="row g-3">' + media
+        + '<div class="col-12"><label class="form-label">Main text</label><textarea class="form-control js-f" data-key="ad.text" rows="3">' + esc(a.text) + '</textarea><div class="mt-1"><button type="button" class="btn btn-outline-secondary btn-sm js-ai" data-l="mr"><i class="fas fa-wand-magic-sparkles me-1"></i>Write in Marathi</button> <button type="button" class="btn btn-outline-secondary btn-sm js-ai" data-l="hi">Hindi</button> <button type="button" class="btn btn-outline-secondary btn-sm js-ai" data-l="en">English</button>' + HAVE + '</div></div>'
+        + input('Headline', 'ad.headline', a.headline, 'text', 6) + input('Description', 'ad.desc', a.desc, 'text', 6) + select('Button', 'ad.cta', CTA[s.dest], a.cta, 6) + '</div>')
+      + hello + link
+      + card('When a lead arrives (our advantage over Meta)', NEW, '<div class="row g-3">' + select('Send this WhatsApp template at once', 'ad.x1', ['Welcome and price list', 'Order link', 'No message'], a.x1, 6) + select('Assign the chat to', 'ad.x2', ['Round robin', 'Sales team', 'Nobody'], a.x2, 6) + select('Add to pipeline stage', 'ad.x3', ['New lead', 'Interested', 'Do not add'], a.x3, 6) + select('If no reply, remind', 'ad.x4', ['After 1 day', 'After 3 days', 'Never'], a.x4, 6) + '<div class="col-12">' + check('Tell me on WhatsApp for every new lead', 'ad.notify', a.notify) + '</div></div>');
+  }
+
+  /* ---------- Right side ---------- */
+  function days(s) { var d = Math.round((new Date(s.end) - new Date(s.start)) / 864e5) + 1; return d > 0 ? d : 0; }
+  function maxDays() { return Math.max.apply(null, $.map(state.sets, days)); }
+  function total() {
+    if (campaignBudget()) { return state.campType === 'Daily' ? state.campBudget * maxDays() : +state.campBudget; }
+    var t = 0; $.each(state.sets, function (i, s) { t += s.type === 'Daily' ? s.budget * days(s) : +s.budget; }); return t;
+  }
+  function daily() {
+    if (campaignBudget()) { return state.campType === 'Daily' ? +state.campBudget : Math.ceil(state.campBudget / Math.max(1, maxDays())); }
+    var t = 0; $.each(state.sets, function (i, s) { t += s.type === 'Daily' ? +s.budget : Math.ceil(s.budget / Math.max(1, days(s))); }); return t;
+  }
+  function inr(n) { return 'INR ' + Number(n).toLocaleString('en-IN'); }
+  function sentence(s) { return (s.gender === 'All' ? 'Everyone' : s.gender) + ', ' + s.ageMin + '-' + s.ageMax + ', in ' + (s.places.join(', ') || 'no place yet') + ' (pin ' + s.radius + ' km)' + (s.exPlaces.length ? ', not in ' + s.exPlaces.join(', ') : '') + (s.inc.length ? ', interested in ' + s.inc.join(' or ') : '') + (s.and.length ? ', who also match ' + s.and.join(' or ') : '') + (s.own.exCust ? ', not already a contact' : '') + (s.advantage ? '. Meta may go wider' : '') + '.'; }
+  function every(test) { return $.grep(state.sets, function (s) { return !test(s); }).length === 0; }
+  function everyAd(test) { return every(function (s) { return $.grep(s.ads, function (a) { return !test(a); }).length === 0; }); }
+  function results() {
+    return [['Every ad set has a place', every(function (s) { return s.places.length > 0; })],
+      ['End date is after start date', every(function (s) { return days(s) > 0; })],
+      ['Age is between 18 and 65', every(function (s) { return +s.ageMin >= 18 && +s.ageMax <= 65 && +s.ageMin <= +s.ageMax; })],
+      ['Daily amount within limit (' + inr(DAILY_LIMIT) + ')', daily() > 0 && daily() <= DAILY_LIMIT],
+      ['Bid cap has an amount', every(function (s) { return s.bid === BIDS[0] || +s.bidAmt > 0; })],
+      ['Every ad has text and headline', everyAd(function (a) { return $.trim(a.text) && $.trim(a.headline); })],
+      ['Every ad has an image, video or post', everyAd(function (a) { return a.format === 'Existing post' || a.img; })]];
+  }
+  function checks() {
+    var list = results(), n = 0, h = '';
+    $.each(list, function (i, c) { n += c[1] ? 1 : 0; h += '<div class="ck"><i class="fas mt-1 fa-circle-' + (c[1] ? 'check' : 'exclamation') + '"></i><span>' + c[0] + '</span></div>'; });
+    $('#checks').html(h); $('#score').text(n + '/' + list.length);
+    return { html: h, ok: n === list.length };
+  }
+  function preview() {
+    var a = ad(), tall = state.pv === 'story' || state.pv === 'reel';
+    var media = a.img && a.video ? '<div class="media"><video src="' + a.img + '" muted autoplay loop playsinline></video></div>'
+      : '<div class="media"' + (a.img ? ' style="background-image:url(' + a.img + ')"' : '') + '>' + (a.img ? '' : '<i class="fas fa-' + (a.format === 'Video' ? 'play' : 'image') + ' fa-3x"></i>') + '</div>';
+    var head = '<div class="d-flex align-items-center gap-2 p-2"><span class="rounded-circle d-inline-block" style="width:30px;height:30px;background:var(--b500)"></span><div><strong>Your Page</strong><div class="small text-muted">Sponsored</div></div></div>';
+    var btn = '<span class="btn btn-sm btn-outline-secondary flex-shrink-0">' + esc(a.cta) + '</span>';
+    var h;
+    if (tall) { h = '<div class="story-over">' + media + '<div class="txt"><strong>Your Page</strong> <span class="small">Sponsored</span><div class="small">' + esc(a.text) + '</div><span class="btn btn-sm btn-light w-100 mt-2">' + esc(a.cta) + '</span></div></div>'; }
+    else if (state.pv === 'ig') { h = head + media + '<div class="d-flex justify-content-between p-2 border-bottom"><strong>' + esc(a.cta) + '</strong><i class="fas fa-chevron-right"></i></div><div class="p-2 small"><strong>yourpage</strong> ' + esc(a.text) + '</div>'; }
+    else { h = head + '<div class="px-2 pb-2 small">' + esc(a.text) + '</div>' + media + '<div class="d-flex justify-content-between align-items-center gap-2 p-2 bg-light"><div><strong class="small">' + esc(a.headline) + '</strong><div class="small text-muted">' + esc(a.desc) + '</div></div>' + btn + '</div>'; }
+    $('#preview').html('<div class="phone' + (tall ? ' tall' : '') + '">' + h + '</div>');
+  }
+  function summary() {
+    $('#summary').html('<div class="d-flex justify-content-between"><span>Per day</span><strong>' + inr(daily()) + '</strong></div><div class="d-flex justify-content-between"><span>Most you can spend</span><strong>' + inr(total()) + '</strong></div>'
+      + '<div class="progress my-2" style="height:6px"><div class="progress-bar" style="width:' + Math.min(100, total() * 100 / MONTH_LIMIT) + '%;background:var(--b500)"></div></div><div class="small text-muted mb-2">of the monthly limit ' + inr(MONTH_LIMIT) + '</div>'
+      + '<div class="small"><strong>Who sees it:</strong> ' + esc(sentence(set())) + '</div><div class="small text-muted mt-2">Audience size estimate: shown only from Meta, never guessed.' + NEW + '</div>');
+  }
+  function tree() {
+    var h = '<button type="button" class="node' + (state.sel.type === 'campaign' ? ' active' : '') + '" data-t="campaign"><i class="fas fa-folder-open"></i> Campaign</button>';
+    $.each(state.sets, function (i, s) {
+      h += '<button type="button" class="node l1' + (state.sel.type === 'set' && state.sel.s === i ? ' active' : '') + '" data-t="set" data-s="' + i + '"><i class="fas fa-users"></i> ' + esc(s.name) + '</button>';
+      $.each(s.ads, function (j, a) { h += '<button type="button" class="node l2' + (state.sel.type === 'ad' && state.sel.s === i && state.sel.a === j ? ' active' : '') + '" data-t="ad" data-s="' + i + '" data-a="' + j + '"><i class="fas fa-rectangle-ad"></i> ' + esc(a.name) + '</button>'; });
+      h += '<button type="button" class="node l2 text-muted js-new-ad" data-s="' + i + '"><i class="fas fa-plus"></i> Add ad</button>';
+    });
+    $('#tree').html(h + '<button type="button" class="node l1 text-muted js-new-set"><i class="fas fa-plus"></i> Add ad set</button>');
+  }
+
+  var map, circle;
+  function drawMap() {
+    if (map) { map.remove(); map = null; }
+    if (!$('#map').length || !window.L) { return; }
+    map = L.map('map').setView(set().pin, 10);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    circle = L.circle(set().pin, { radius: set().radius * 1000, color: '#1a5f66' }).addTo(map);
+    map.on('click', function (e) { set().pin = [e.latlng.lat, e.latlng.lng]; circle.setLatLng(e.latlng); });
+  }
+  function side() { tree(); preview(); summary(); checks(); }
+  function render() {
+    var y = window.scrollY;
+    $('#panel').html(state.sel.type === 'campaign' ? campaignPanel() : (state.sel.type === 'set' ? setPanel() : adPanel()));
+    drawMap(); side(); window.scrollTo(0, y);
+  }
+  function fitSet(s) {
+    if (DEST[state.objective].indexOf(s.dest) === -1) { s.dest = DEST[state.objective][0]; }
+    if (goals(s.dest).indexOf(s.goal) === -1) { s.goal = goals(s.dest)[0]; }
+    $.each(s.ads, function (i, a) { if (CTA[s.dest].indexOf(a.cta) === -1) { a.cta = CTA[s.dest][0]; } });
+  }
+  function open(type, s, a) { state.sel = { type: type, s: s || 0, a: a || 0 }; render(); window.scrollTo(0, 0); }
+
+  $('#tree').on('click', '.node[data-t]', function () { open($(this).data('t'), +$(this).data('s'), +$(this).data('a')); })
+    .on('click', '.js-new-set', function () { var s = newSet(state.sets.length + 1); fitSet(s); state.sets.push(s); open('set', state.sets.length - 1); })
+    .on('click', '.js-new-ad', function () { var i = +$(this).data('s'), s = state.sets[i]; s.ads.push(newAd(s.ads.length + 1)); fitSet(s); open('ad', i, s.ads.length - 1); });
+
+  $('#panel').on('input change', '.js-f', function (e) {
+    var parts = String($(this).data('key')).split('.'), name = parts.pop(), group = parts[0];
+    var target = group === 'c' ? state : (group === 'ad' ? ad() : (group ? set()[group] : set()));
+    target[name] = this.type === 'checkbox' ? this.checked : $(this).val();
+    if (name === 'dest') { fitSet(set()); }
+    if (name === 'size') { $('#lookTxt').text(this.value + '%'); }
+    if ($(this).data('redraw')) { if (e.type === 'change') { render(); } return; }
+    side();
+  })
+    .on('click', '.js-obj', function () { var v = $(this).data('v'); if (v === 'app') { toast('App installs: planned later.'); return; } state.objective = v; $.each(state.sets, function (i, s) { fitSet(s); }); render(); })
+    .on('click', '.js-tpl', function () {
+      var name = $(this).text(), t = TPL[name], s = newSet(1);
+      state.objective = t.objective; s.dest = t.dest; s.budget = t.budget; s.radius = t.radius; s.places = t.places.slice(); s.inc = t.inc.slice();
+      fitSet(s); if (t.format) { s.ads[0].format = t.format; }
+      state.sets = [s]; state.budgetAt = 'Each ad set'; state.sel = { type: 'campaign', s: 0, a: 0 }; render(); toast('Template "' + name + '" filled in.');
+    })
+    .on('click', '.js-dup', function () {
+      if ($(this).data('k') === 'set') { var s = copy(set()); s.name += ' copy'; state.sets.push(s); open('set', state.sets.length - 1); }
+      else { var a = copy(ad()); a.name += ' copy'; set().ads.push(a); open('ad', state.sel.s, set().ads.length - 1); }
+    })
+    .on('click', '.js-remove', function () {
+      if ($(this).data('k') === 'set') { state.sets.splice(state.sel.s, 1); open('campaign'); }
+      else { set().ads.splice(state.sel.a, 1); open('set', state.sel.s); }
+    })
+    .on('click', '.js-fmt', function () { ad().format = $(this).data('v'); render(); })
+    .on('click', '.js-slot', function () { var on = !$(this).hasClass('on'); set().slots[$(this).data('k')] = on; $(this).toggleClass('on', on).attr('aria-pressed', on); })
+    .on('click', '.js-place', function () { var p = $(this).text(); if (set()[state.pMode].indexOf(p) === -1) { set()[state.pMode].push(p); render(); } })
+    .on('click', '.js-add, .js-idea', function () {
+      var list = $(this).hasClass('js-idea') ? IDEAS[$(this).text()] : [$(this).text()];
+      $.each(list, function (i, v) { if (set()[state.tMode].indexOf(v) === -1) { set()[state.tMode].push(v); } }); render();
+    })
+    .on('keydown', '#tSearch, #pSearch', function (e) {
+      var v = $.trim(this.value), key = this.id === 'tSearch' ? state.tMode : state.pMode;
+      if (e.key === 'Enter' && v && set()[key].indexOf(v) === -1) { set()[key].push(v); render(); }
+    })
+    .on('click', '.js-del', function () { set()[$(this).data('key')].splice(+$(this).data('i'), 1); render(); })
+    .on('input', '#radius', function () { set().radius = +this.value; $('#radTxt').text(this.value + ' km'); if (circle) { circle.setRadius(this.value * 1000); } side(); })
+    .on('change', '#media', function () { var f = this.files[0]; if (f) { ad().img = URL.createObjectURL(f); ad().video = f.type.indexOf('video') === 0; side(); } })
+    .on('click', '.js-ai', function () {
+      var t = { mr: 'रत्नागिरीचा अस्सल हापूस पल्प. आजच WhatsApp वर ऑर्डर करा.', hi: 'रत्नागिरी का असली हापुस पल्प. आज ही WhatsApp पर ऑर्डर करें.', en: 'Real Ratnagiri Hapus pulp. Order on WhatsApp today.' };
+      ad().text = t[$(this).data('l')]; render();
+    });
+
+  $('#pvTabs').on('click', 'button', function () { $('#pvTabs button').removeClass('active'); $(this).addClass('active'); state.pv = $(this).data('pv'); preview(); });
+  $('#sw').on('change', function () { $('body').toggleClass('status', this.checked); });
+  $(document).on('click', '.js-demo', function () { toast($(this).data('msg')); bootstrap.Modal.getOrCreateInstance('#review').hide(); });
+  $('#review').on('show.bs.modal', function () {
+    var label = $.grep(OBJ, function (x) { return x[0] === state.objective; })[0][1], c = checks();
+    var rows = $.map(state.sets, function (s) { return '<div class="border rounded p-2 mb-2"><strong>' + esc(s.name) + '</strong> - ' + esc(s.dest) + (campaignBudget() ? '' : ', ' + s.type.toLowerCase() + ' ' + inr(s.budget)) + ', ' + days(s) + ' days, ' + s.ads.length + ' ad(s)<div class="small">' + esc(sentence(s)) + '</div></div>'; }).join('');
+    $('#reviewBody').html('<p class="mb-2"><strong>' + esc($('#cName').val()) + '</strong> - ' + label + '</p>' + rows + '<p class="mb-2">Per day ' + inr(daily()) + ', most you can spend ' + inr(total()) + '.</p>' + c.html);
+    $('#review .modal-footer .btn').prop('disabled', !c.ok);
+  });
+
+  render();
+})(jQuery);
+</script>
+</body>
+</html>

@@ -14,7 +14,8 @@ class AdCampaignModel extends Model
 {
     use SelfHealingSchema;
 
-    public const STATUSES = ['draft', 'paused', 'active', 'ended', 'rejected', 'error'];
+    /** pending = waiting for approval, approved = approved and not launched yet. */
+    public const STATUSES = ['draft', 'pending', 'approved', 'paused', 'active', 'ended', 'rejected', 'error'];
 
     protected $table            = 'ad_campaigns';
     protected $primaryKey       = 'id';
@@ -25,9 +26,11 @@ class AdCampaignModel extends Model
     protected $allowedFields    = [
         'name',
         'objective',
+        'builder',
         'website_url',
         'brief',
         'audience',
+        'audience_id',
         'special_category',
         'daily_budget_minor',
         'currency',
@@ -41,7 +44,10 @@ class AdCampaignModel extends Model
         'meta_ad_id',
         'source_target_id',
         'created_by',
+        'submitted_by',
+        'submitted_at',
         'approved_by',
+        'approved_at',
         'last_error',
     ];
 
@@ -50,8 +56,9 @@ class AdCampaignModel extends Model
 
     protected $validationRules = [
         'name'               => 'required|max_length[150]',
-        'objective'          => 'permit_empty|in_list[messages,traffic]',
+        'objective'          => 'permit_empty|in_list[messages,traffic,awareness,engagement,leads,sales]',
+        'builder'            => 'permit_empty|in_list[simple,advanced]',
         'daily_budget_minor' => 'permit_empty|is_natural',
-        'status'             => 'permit_empty|in_list[draft,paused,active,ended,rejected,error]',
+        'status'             => 'permit_empty|in_list[draft,pending,approved,paused,active,ended,rejected,error]',
     ];
 }

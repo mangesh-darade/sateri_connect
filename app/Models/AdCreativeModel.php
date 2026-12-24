@@ -22,11 +22,20 @@ class AdCreativeModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'campaign_id',
+        'ad_set_id',
+        'name',
+        'ad_format',
         'headline',
         'primary_text',
+        'description',
+        'link_url',
         'cta',
         'media_asset_id',
         'post_external_id',
+        'image_file',
+        'image_hash',
+        'meta_creative_id',
+        'meta_ad_id',
         'is_selected',
         'ai_generated',
     ];
