@@ -19,6 +19,7 @@ class AutomationModel extends Model
     protected $protectFields    = true;
     protected $allowedFields    = [
         'name',
+        'channel',
         'trigger_type',
         'trigger_config',
         'flow_graph',
@@ -38,6 +39,7 @@ class AutomationModel extends Model
     protected $validationRules = [
         'name'         => 'required|max_length[191]',
         'trigger_type' => 'required|max_length[100]',
+        'channel'      => 'permit_empty|in_list[whatsapp,email]',
         'is_active'    => 'permit_empty|in_list[0,1]',
         'priority'     => 'permit_empty|integer',
     ];
@@ -145,6 +147,7 @@ class AutomationModel extends Model
 
         $newId = $this->insert([
             'name'           => $this->copyName((string) ($source['name'] ?? 'Workflow')),
+            'channel'        => ($source['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp',
             'trigger_type'   => (string) ($source['trigger_type'] ?? ''),
             'trigger_config' => is_array($source['trigger_config'] ?? null) ? $source['trigger_config'] : null,
             'flow_graph'     => is_array($source['flow_graph'] ?? null) ? $source['flow_graph'] : null,

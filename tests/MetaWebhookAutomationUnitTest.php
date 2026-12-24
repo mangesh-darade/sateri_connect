@@ -69,6 +69,8 @@ final class MetaWebhookFakeApi extends \App\Libraries\MetaCloudAPI
 {
     /** @var list<array{transport: string, method: string, endpoint: string, data: array<string, mixed>}> */
     public array $calls = [];
+    public bool $appSubscribed = false;
+    public bool $listFails = false;
 
     public function request(string $method, string $endpoint, ?array $data = null, bool $isMultipart = false): array
     {
@@ -80,7 +82,14 @@ final class MetaWebhookFakeApi extends \App\Libraries\MetaCloudAPI
         ];
 
         if (strtoupper($method) === 'GET') {
-            return ['data' => [['override_callback_uri' => 'https://example.test/webhooks']]];
+            if ($this->listFails) {
+                throw new RuntimeException('list failed');
+            }
+
+            return ['data' => [[
+                'whatsapp_business_api_data' => ['id' => $this->appSubscribed ? 'app-101' : 'app-other'],
+                'override_callback_uri'      => 'https://example.test/webhooks',
+            ]]];
         }
 
         return ['success' => true];
@@ -139,6 +148,21 @@ metaWebhookCheck('WABA is subscribed before applying override', is_array($plainW
     && $plainWabaPost['index'] < $overrideWabaPost['index']);
 metaWebhookCheck('WABA override uses callback URL', ($overrideWabaPost['call']['data']['override_callback_uri'] ?? '') === 'https://example.test/webhooks');
 metaWebhookCheck('complete setup is reported', ! empty($result['fully_configured']));
+
+// A plain subscribe removes an existing override, so it must not run when our app is already subscribed.
+$plainPosts = static function (MetaWebhookFakeApi $api): int {
+    $api->subscribeWabaWebhook('https://example.test/webhooks', 'verify-789');
+
+    return count(array_filter($api->calls, static fn (array $c): bool => $c['transport'] === 'user' && $c['method'] === 'POST' && $c['data'] === []));
+};
+$subscribed = new MetaWebhookFakeApi(new MetaWebhookFakeSettings());
+$subscribed->appSubscribed = true;
+metaWebhookCheck('already subscribed app: no plain subscribe', $plainPosts($subscribed) === 0);
+$unknown = new MetaWebhookFakeApi(new MetaWebhookFakeSettings());
+$unknown->listFails = true;
+$missing = new ReflectionMethod($unknown, 'isAppMissingOnWaba');
+$missing->setAccessible(true);
+metaWebhookCheck('unreadable list: no plain subscribe', $missing->invoke($unknown, 'app-101') === false);
 
 echo "\n=== Result: {$pass} passed, {$fail} failed ===\n";
 exit($fail > 0 ? 1 : 0);

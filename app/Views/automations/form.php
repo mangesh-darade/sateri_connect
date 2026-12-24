@@ -4,19 +4,22 @@
 <?php
 $automation = $automation ?? [];
 $isEdit = ! empty($automation['id']);
+$channel = ($automation['channel'] ?? ($channel ?? 'whatsapp')) === 'email' ? 'email' : 'whatsapp';
 ?>
 <?php if ($isEdit): ?>
     <a href="<?= site_url('automations/' . (int) $automation['id'] . '/builder') ?>" class="btn btn-sm btn-wa">
         <i class="fas fa-project-diagram me-1"></i> Open builder
     </a>
 <?php endif; ?>
-<a href="<?= site_url('automations') ?>" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i> Back</a>
+<a href="<?= $channel === 'email' ? site_url('automations?channel=email') : site_url('automations') ?>" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i> Back</a>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 <?php
 $automation = $automation ?? [];
 $isEdit = ! empty($automation['id']);
+$channel = ($automation['channel'] ?? ($channel ?? 'whatsapp')) === 'email' ? 'email' : 'whatsapp';
+$listUrl = $channel === 'email' ? site_url('automations?channel=email') : site_url('automations');
 $action = $isEdit
     ? site_url('automations/' . (int) $automation['id'])
     : site_url('automations');
@@ -26,7 +29,7 @@ $nameValue     = $hasFormErrors && old('name') !== null
     : (string) ($automation['name'] ?? '');
 $triggerValue  = $hasFormErrors && old('trigger_type') !== null
     ? (string) old('trigger_type')
-    : (string) ($automation['trigger_type'] ?? 'incoming_message');
+    : (string) ($automation['trigger_type'] ?? ($channel === 'email' ? 'contact_created' : 'incoming_message'));
 $priorityValue = $hasFormErrors && old('priority') !== null
     ? (string) old('priority')
     : (string) ($automation['priority'] ?? '10');
@@ -71,6 +74,10 @@ $triggerGroups = [
         'commerce_event'     => 'Commerce event',
     ],
 ];
+if ($channel === 'email') {
+    // Email workflows start from contact and integration events, not from a WhatsApp chat.
+    unset($triggerGroups['WhatsApp'], $triggerGroups['Campaigns']);
+}
 $knownTriggers = [];
 foreach ($triggerGroups as $options) {
     $knownTriggers += $options;
@@ -80,6 +87,7 @@ foreach ($triggerGroups as $options) {
 <div class="form-shell form-shell-lg">
 <form action="<?= $action ?>" method="post" id="automationBuilder" class="auto-form">
     <?= csrf_field() ?>
+    <input type="hidden" name="channel" value="<?= esc($channel) ?>">
 
     <?php if ($hasFormErrors): ?>
         <div class="alert alert-danger mb-0" role="alert">
@@ -159,7 +167,7 @@ foreach ($triggerGroups as $options) {
     <?php endif; ?>
 
     <div class="auto-form-bar">
-        <a href="<?= site_url('automations') ?>" class="btn btn-outline-secondary">Cancel</a>
+        <a href="<?= esc($listUrl) ?>" class="btn btn-outline-secondary">Cancel</a>
         <button type="submit" class="btn btn-wa">
             <i class="fas fa-<?= $isEdit ? 'save' : 'arrow-right' ?> me-1"></i>
             <?= $isEdit ? 'Save changes' : 'Save and open builder' ?>

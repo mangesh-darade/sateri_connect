@@ -45,10 +45,15 @@ class Automations extends BaseController
             return $denied;
         }
 
+        $channel = $this->request->getGet('channel') === 'email' ? 'email' : 'whatsapp';
+        // Loading the model adds the channel column on a client database that has not run the migration yet.
+        model(AutomationModel::class);
+
         return $this->response->setJSON(DataTablesQuery::respond($this->request, [
             'builder'  => static fn () => db_connect()->table('automations a')
                 ->select('a.id, a.name, a.trigger_type, a.priority, a.is_active, a.updated_at, '
-                    . "(a.flow_graph IS NOT NULL AND a.flow_graph <> '') AS has_graph", false),
+                    . "(a.flow_graph IS NOT NULL AND a.flow_graph <> '') AS has_graph", false)
+                ->where('a.channel', $channel),
             'columns'  => [1 => 'a.name', 2 => 'a.trigger_type', 3 => 'a.priority', 4 => 'a.is_active', 5 => 'a.updated_at'],
             'search'   => ['a.name', 'a.trigger_type'],
             'order'    => [3, 'asc'],
@@ -128,10 +133,13 @@ class Automations extends BaseController
             return $denied;
         }
 
+        $channel = $this->request->getGet('channel') === 'email' ? 'email' : 'whatsapp';
+
         return $this->render('automations/form', [
-            'pageTitle'  => 'Create Automation',
+            'pageTitle'  => $channel === 'email' ? 'Create Email Workflow' : 'Create Automation',
             'automation' => null,
             'rules'      => [],
+            'channel'    => $channel,
         ]);
     }
 
@@ -160,6 +168,7 @@ class Automations extends BaseController
 
         $id = model(AutomationModel::class)->insert([
             'name'           => $this->request->getPost('name'),
+            'channel'        => $this->request->getPost('channel') === 'email' ? 'email' : 'whatsapp',
             'trigger_type'   => $this->request->getPost('trigger_type'),
             'trigger_config' => is_array($triggerConfig) ? $triggerConfig : null,
             'is_active'      => (int) ($this->request->getPost('is_active') ?? 1),
@@ -272,7 +281,8 @@ class Automations extends BaseController
         }
 
         $model = model(AutomationModel::class);
-        if ($model->find($id) === null) {
+        $row   = $model->find($id);
+        if ($row === null) {
             return $this->request->isAJAX()
                 ? $this->jsonResponse(false, null, 'Not found.', [], 404)
                 : redirect()->to('/automations')->with('error', 'Not found.');
@@ -287,7 +297,7 @@ class Automations extends BaseController
             return $this->jsonResponse(true, null, 'Automation deleted.');
         }
 
-        return redirect()->to('/automations')->with('success', 'Automation deleted.');
+        return redirect()->to(($row['channel'] ?? '') === 'email' ? '/automations?channel=email' : '/automations')->with('success', 'Automation deleted.');
     }
 
     public function deleteMany(): ResponseInterface
@@ -431,7 +441,7 @@ class Automations extends BaseController
             return $this->jsonResponse(true, ['is_active' => $new], $new ? 'Automation enabled.' : 'Automation disabled.');
         }
 
-        return redirect()->to('/automations')->with('success', $new ? 'Automation enabled.' : 'Automation disabled.');
+        return redirect()->to(($row['channel'] ?? '') === 'email' ? '/automations?channel=email' : '/automations')->with('success', $new ? 'Automation enabled.' : 'Automation disabled.');
     }
 
     /**
@@ -503,6 +513,7 @@ class Automations extends BaseController
         $graph = $this->applySavedTriggerConfig(is_array($graph) ? $graph : [], $automation['trigger_config'] ?? null);
 
         $facebook = new \App\Libraries\FacebookLeadConnectService();
+        $fbSaved  = $facebook->savedLogin();
 
         return $this->render('automations/builder', [
             'pageTitle'  => 'Workflow Builder',
@@ -517,6 +528,10 @@ class Automations extends BaseController
             'fbAppId'    => $facebook->appId(),
             'fbVersion'  => $facebook->apiVersion(),
             'fbConfigId' => $facebook->leadConfigId(),
+            'fbSaved'    => $fbSaved === [] ? '' : ($fbSaved['name'] !== '' ? $fbSaved['name'] : 'saved account'),
+            'fbScopes'   => \App\Libraries\FacebookLeadConnectService::LOGIN_SCOPES,
+            'channel'    => ($automation['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp',
+            'emailProviders' => service('emailProvider')->configuredProviders(),
             'fullBleed'  => true,
         ]);
     }
@@ -530,12 +545,13 @@ class Automations extends BaseController
         $token       = trim((string) $this->request->getPost('access_token'));
         $code        = trim((string) $this->request->getPost('code'));
         $redirectUri = trim((string) $this->request->getPost('redirect_uri'));
-        if ($token === '' && $code === '') {
+        $reuse       = (string) $this->request->getPost('reuse') === '1';
+        if (! $reuse && $token === '' && $code === '') {
             return $this->jsonResponse(false, null, 'Facebook login did not return a token.', [], 422);
         }
 
         try {
-            $data = (new \App\Libraries\FacebookLeadConnectService())->start($token, $code, $redirectUri);
+            $data = (new \App\Libraries\FacebookLeadConnectService())->start($token, $code, $redirectUri, $reuse);
         } catch (\Throwable $e) {
             return $this->jsonResponse(false, null, $e->getMessage(), [], 422);
         }

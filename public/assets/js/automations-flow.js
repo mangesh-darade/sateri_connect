@@ -69,6 +69,10 @@
         set_attributes: 'Update attributes',
         ai_reply: 'AI reply',
         ai_call: 'AI call',
+        notify_team: 'Notify team (WhatsApp)',
+        email_notification: 'Notify team (email / app)',
+        create_task: 'Create task',
+        set_deal_stage: 'Move pipeline stage',
         end: 'End'
     };
 
@@ -81,7 +85,8 @@
         within_window: 'Within 24h window',
         contact_status: 'Contact status',
         attribute_condition: 'Attribute condition',
-        ab_split: 'A/B split'
+        ab_split: 'A/B split',
+        business_hours: 'Office hours'
     };
 
     /** Block colours (palette tiles + node headers). Key = trigger_type / condition_type / action_type / 'end'. */
@@ -95,6 +100,7 @@
         collect_images: '#0891b2', send_template: '#16a34a', send_text: '#22c55e', send_email: '#f97316',
         set_attribute: '#1a5f66', set_attributes: '#144a50', ai_reply: '#8b5cf6', ai_call: '#7c3aed', add_tag: '#14b8a6', remove_tag: '#64748b', assign_agent: '#2563eb', assign_bot: '#0ea5e9',
         update_chat_status: '#6366f1', add_note: '#eab308', delay: '#f59e0b', webhook: '#2a7f88', webhook_call: '#2a7f88',
+        notify_team: '#25D366', email_notification: '#f97316', create_task: '#2563eb', set_deal_stage: '#9333ea', business_hours: '#0ea5e9',
         end: '#ef4444'
     };
     var TYPE_COLORS = { trigger: '#25D366', condition: '#f59e0b', action: '#1a5f66', updateAttribute: '#1a5f66', end: '#ef4444' };
@@ -362,11 +368,28 @@
             var opt = list[parseInt(String(p).slice(4), 10) - 1];
             if (opt) return opt.length > 18 ? opt.slice(0, 17) + '…' : opt;
         }
+        if (d.condition_type === 'business_hours') {
+            return p === 'true' ? 'Open' : 'Closed';
+        }
         if (d.condition_type === 'ab_split') {
             var pct = parseInt(d.value, 10) || 50;
             return p === 'true' ? 'A (' + pct + '%)' : 'B (' + (100 - pct) + '%)';
         }
         return p === 'true' ? 'Yes' : (p === 'false' ? 'No' : (String(p).indexOf('opt_') === 0 ? ('#' + String(p).slice(4)) : 'Out'));
+    }
+
+    /** Email service picker: the default from Settings, or one of the services set up there. */
+    function emailProviderSelectHtml(d) {
+        var list = Flow.meta.email_providers || {};
+        var html = '<label>Send with</label><select class="form-select insp" data-k="provider"><option value="">Default (Settings > Email)</option>';
+        Object.keys(list).forEach(function (k) {
+            html += '<option value="' + esc(k) + '"' + (d.provider === k ? ' selected' : '') + '>' + esc(list[k]) + '</option>';
+        });
+        if (d.provider && !list[d.provider]) {
+            html += '<option value="' + esc(d.provider) + '" selected>' + esc(d.provider) + ' (not set up)</option>';
+        }
+        html += '</select>';
+        return html + inspHint('Only services with keys saved in Settings > Email are listed.');
     }
 
     /** Drop edges from ports an Ask question node no longer has (option removed / type changed). */
@@ -913,7 +936,10 @@
         }
         if (t === 'facebook_lead') {
             html += '<div class="fb-lead-wizard">';
-            html += '<button type="button" class="btn btn-sm js-fb-login" style="background:#1877F2;color:#fff;border:0"><i class="fab fa-facebook me-1"></i> Login with Facebook</button>';
+            html += '<button type="button" class="btn btn-sm js-fb-login" style="background:#1877F2;color:#fff;border:0"><i class="fab fa-facebook me-1"></i> ' + (Flow.meta.fb_saved_login ? 'Continue as ' + esc(Flow.meta.fb_saved_login) : 'Login with Facebook') + '</button>';
+            if (Flow.meta.fb_saved_login) {
+                html += ' <button type="button" class="btn btn-link btn-sm js-fb-login-new">Use another Facebook account</button>';
+            }
             html += '<div class="js-fb-status small text-muted mt-1">' + (d.page_name ? ('Connected page: ' + esc(d.page_name)) : 'Login, then choose portfolio, ad account, and lead page.') + '</div>';
             if (!Flow.meta.fb_app_id) {
                 html += inspHint('Add the Meta App ID and App Secret in Settings before Facebook login can open.');
@@ -1145,7 +1171,43 @@
             html += varPickerHtml('subject');
             html += '<label>Body</label><textarea class="form-control insp" data-k="text" rows="4">' + esc(d.text || d.body || '') + '</textarea>';
             html += varPickerHtml('text');
-            html += inspHint('Uses the active Email provider.');
+            html += emailProviderSelectHtml(d);
+        } else if (a === 'notify_team') {
+            html += '<label>Team WhatsApp numbers</label><textarea class="form-control insp" data-k="numbers" rows="2" placeholder="919876543210, 918888888888">' + esc(d.numbers || '') + '</textarea>';
+            html += inspHint('With country code. Up to 10 numbers. They get the message, not the contact.');
+            html += '<label>Message</label><textarea class="form-control insp" data-k="text" rows="4" placeholder="New contact: {{contact.name}} {{contact.mobile}}">' + esc(d.text || '') + '</textarea>';
+            html += varPickerHtml('text');
+            html += templateSelectHtml(d);
+            html += inspHint('Plain message reaches a team number only if it wrote to your WhatsApp number in the last 24 hours. Choose an approved UTILITY template to always reach them; then the template is sent instead of the message.');
+        } else if (a === 'email_notification') {
+            html += '<label>Email to</label><input type="email" class="form-control insp" data-k="to" value="' + esc(d.to || '') + '" placeholder="sales@yourcompany.com">';
+            html += '<label>Or notify in the app</label><select class="form-select insp" data-k="user_id"><option value="">—</option>';
+            (Flow.meta.agents || []).forEach(function (u) {
+                html += '<option value="' + u.id + '"' + (String(d.user_id) === String(u.id) ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+            });
+            html += '</select>';
+            html += '<label>Subject</label><input class="form-control insp" data-k="subject" value="' + esc(d.subject || 'New contact: {{contact.name}}') + '">';
+            html += varPickerHtml('subject');
+            html += '<label>Message</label><textarea class="form-control insp" data-k="message" rows="4">' + esc(d.message || '') + '</textarea>';
+            html += varPickerHtml('message');
+            html += emailProviderSelectHtml(d);
+            html += inspHint('With an email address it is emailed; without one the team member gets it under the bell icon.');
+        } else if (a === 'create_task') {
+            html += '<label>Task</label><input class="form-control insp" data-k="title" value="' + esc(d.title || '') + '" placeholder="Call {{contact.name}}">';
+            html += varPickerHtml('title');
+            html += '<label>Due in (days)</label><input type="number" min="0" max="365" class="form-control insp" data-k="due_days" value="' + esc(d.due_days || 0) + '">';
+            html += '<label>and hours</label><input type="number" min="0" max="23" class="form-control insp" data-k="due_hours" value="' + esc(d.due_hours || 1) + '">';
+            html += agentSelectHtml(d).replace('Assign agent', 'Assign to');
+            html += inspHint('No one chosen = the agent the contact is assigned to.');
+        } else if (a === 'set_deal_stage') {
+            html += '<label>Stage</label><select class="form-select insp" data-k="stage"><option value="">—</option>';
+            Object.keys(Flow.meta.deal_stages || {}).forEach(function (k) {
+                html += '<option value="' + esc(k) + '"' + (d.stage === k ? ' selected' : '') + '>' + esc(Flow.meta.deal_stages[k]) + '</option>';
+            });
+            html += '</select>';
+            html += '<label>Deal name (new deal only)</label><input class="form-control insp" data-k="title" value="' + esc(d.title || '') + '" placeholder="{{contact.name}} deal">';
+            html += '<label>Value (new deal only)</label><input type="number" min="0" class="form-control insp" data-k="value" value="' + esc(d.value || '') + '">';
+            html += inspHint('Moves the contact\'s latest deal to this stage. If the contact has no deal, a new one is opened here.');
         } else if (a === 'add_note') {
             html += '<label>Note</label><textarea class="form-control insp" data-k="text" rows="3">' + esc(d.text || d.note || '') + '</textarea>';
             html += varPickerHtml('text');
@@ -1246,10 +1308,12 @@
             } else if (d.condition_type === 'ab_split') {
                 html += '<label>Percent sent to path A</label><input class="form-control insp" data-k="value" type="number" min="1" max="99" value="' + esc(d.value || 50) + '">';
                 html += inspHint('The rest follow path B. Each contact always gets the same path at this node, so a re-entering contact is not switched.');
+            } else if (d.condition_type === 'business_hours') {
+                html += inspHint('Open = inside the working hours set in Settings > Business hours. Closed = outside them. When business hours are switched off, it is always Open.');
             } else {
                 html += '<label>Value</label><input class="form-control insp" data-k="value" value="' + esc(d.value || '') + '">';
             }
-            if (d.condition_type !== 'ab_split') {
+            if (d.condition_type !== 'ab_split' && d.condition_type !== 'business_hours') {
                 html += tagSelectHtml(d);
             }
         } else if (node.type === 'end') {
@@ -1571,7 +1635,7 @@
     function prepareFacebookSdk() {
         var appId = String((Flow.meta && Flow.meta.fb_app_id) || '');
         if (!appId) return;
-        var version = String((Flow.meta && Flow.meta.fb_version) || 'v21.0');
+        var version = String((Flow.meta && Flow.meta.fb_version) || 'v26.0');
         if (window.FB) return;
         if (facebookSdkStarted) return;
         facebookSdkStarted = true;
@@ -1774,6 +1838,39 @@
             applyInspector($(this));
         });
         $('#inspectorBody').on('click', '.js-fb-login', function () {
+            if (!Flow.meta.fb_saved_login) {
+                fbLeadLogin();
+                return;
+            }
+            // The Facebook login saved from Ads or Social Scheduler: no new login popup.
+            $('.js-fb-status').text('Loading portfolios…');
+            APP.post(fbLeadUrl('/automations/facebook/login'), { reuse: 1 }).done(fbLeadLoggedIn).fail(function (xhr) {
+                Flow.meta.fb_saved_login = '';
+                fbLeadFail(xhr, 'The saved Facebook login could not be used.');
+                $('.js-fb-login').html('<i class="fab fa-facebook me-1"></i> Login with Facebook');
+                $('.js-fb-login-new').remove();
+            });
+        });
+        $('#inspectorBody').on('click', '.js-fb-login-new', function () {
+            fbLeadLogin();
+        });
+        function fbLeadLoggedIn(res) {
+            var data = (res && res.data) || {};
+            var businesses = data.businesses || [];
+            if (data.profile_pages > 0) {
+                var hasProfile = businesses.some(function (b) { return b.id === 'profile'; });
+                if (!hasProfile) {
+                    businesses.push({ id: 'profile', name: 'Pages on this Facebook profile' });
+                }
+            }
+            fillFbSelect($('.js-fb-portfolio'), businesses, businesses.length ? 'Choose a portfolio' : 'No portfolio on this profile', '');
+            fillFbSelect($('.js-fb-account'), [], 'Choose a portfolio first', '');
+            $('.js-fb-account').prop('disabled', true);
+            fillFbSelect($('.js-fb-page'), [], 'Choose an ad account first', '');
+            $('.js-fb-page').prop('disabled', true);
+            $('.js-fb-status').text((res && res.message) || 'Choose a portfolio.');
+        }
+        function fbLeadLogin() {
             var appId = String((Flow.meta && Flow.meta.fb_app_id) || '');
             if (!appId) {
                 $('.js-fb-status').text('Add the Meta App ID and App Secret in Settings first.');
@@ -1791,7 +1888,7 @@
                 loginOptions.config_id = configId;
             } else {
                 loginOptions.auth_type = 'rerequest';
-                loginOptions.scope = 'pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,business_management,ads_read';
+                loginOptions.scope = String(Flow.meta.fb_scopes || 'pages_show_list,pages_read_engagement,pages_manage_metadata,pages_manage_ads,leads_retrieval,business_management,ads_read');
             }
             FB.login(function (response) {
                 var auth = response && response.authResponse;
@@ -1803,26 +1900,11 @@
                 var payload = auth.accessToken
                     ? { access_token: auth.accessToken }
                     : { code: auth.code, redirect_uri: window.location.href.split('#')[0] };
-                APP.post(fbLeadUrl('/automations/facebook/login'), payload).done(function (res) {
-                    var data = (res && res.data) || {};
-                    var businesses = data.businesses || [];
-                    if (data.profile_pages > 0) {
-                        var hasProfile = businesses.some(function (b) { return b.id === 'profile'; });
-                        if (!hasProfile) {
-                            businesses.push({ id: 'profile', name: 'Pages on this Facebook profile' });
-                        }
-                    }
-                    fillFbSelect($('.js-fb-portfolio'), businesses, businesses.length ? 'Choose a portfolio' : 'No portfolio on this profile', '');
-                    fillFbSelect($('.js-fb-account'), [], 'Choose a portfolio first', '');
-                    $('.js-fb-account').prop('disabled', true);
-                    fillFbSelect($('.js-fb-page'), [], 'Choose an ad account first', '');
-                    $('.js-fb-page').prop('disabled', true);
-                    $('.js-fb-status').text((res && res.message) || 'Choose a portfolio.');
-                }).fail(function (xhr) {
+                APP.post(fbLeadUrl('/automations/facebook/login'), payload).done(fbLeadLoggedIn).fail(function (xhr) {
                     fbLeadFail(xhr, 'Facebook login failed.');
                 });
             }, loginOptions);
-        });
+        }
         $('#inspectorBody').on('change', '.js-fb-portfolio', function () {
             var businessId = String($(this).val() || '');
             var node = findNode(Flow.selectedId);

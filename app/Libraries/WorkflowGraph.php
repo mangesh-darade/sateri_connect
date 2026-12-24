@@ -543,6 +543,7 @@ class WorkflowGraph
             'collect_images', 'ask_question', 'send_media', 'assign_bot', 'update_chat_status',
             'add_tag', 'remove_tag', 'assign_agent', 'add_note', 'ai_call',
             'delay', 'webhook', 'webhook_call', 'set_attribute', 'set_attributes', 'ai_reply', 'send_email', 'end',
+            'notify_team', 'email_notification', 'create_task', 'set_deal_stage',
         ];
 
     /**

@@ -2,9 +2,14 @@
 
 <?= $this->section('header_actions') ?>
 <?php if (! empty($canEdit)): ?>
-    <button type="button" class="btn btn-wa btn-sm" id="btnCreateDrip">
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCreateDrip">
         <i class="fas fa-plus me-1"></i> New Auto Drip
     </button>
+<?php endif; ?>
+<?php if (function_exists('can') && can('automations.create')): ?>
+    <a href="<?= site_url('automations/create?channel=email') ?>" class="btn btn-wa btn-sm">
+        <i class="fas fa-project-diagram me-1"></i> New email workflow
+    </a>
 <?php endif; ?>
 <?= $this->endSection() ?>
 
@@ -60,6 +65,28 @@ $totalSteps  = (int) ($totalSteps ?? 0);
                 <span class="kpi-label">Total Email Steps</span>
                 <span class="kpi-value"><?= (int) $totalSteps ?></span>
             </div>
+        </div>
+    </div>
+
+    <!-- Email workflows made in the visual builder -->
+    <div class="card border-0 shadow-sm rounded-3 mb-3">
+        <div class="card-header bg-white py-3 border-bottom">
+            <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-project-diagram text-primary me-2"></i>Email Builder Workflows</h6>
+            <small class="text-muted">Drag-and-drop flows: trigger, wait, condition, send email. Each email step can use SMTP, SES or SendGrid.</small>
+        </div>
+        <div class="card-body py-3">
+            <table class="table table-sm table-hover align-middle w-100" id="emailFlowsTable">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Trigger</th>
+                        <th>Active</th>
+                        <th>Updated</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
         </div>
     </div>
 
@@ -220,6 +247,48 @@ $totalSteps  = (int) ($totalSteps ?? 0);
 
 <?= $this->section('scripts') ?>
 <?= $this->include('partials/email_editor_assets') ?>
+<script>
+$(function () {
+    var perm = {
+        edit: <?= (function_exists('can') && can('automations.edit')) ? 'true' : 'false' ?>,
+        del: <?= (function_exists('can') && can('automations.delete')) ? 'true' : 'false' ?>
+    };
+    var csrfName = <?= json_encode(csrf_token()) ?>;
+    var csrfHash = <?= json_encode(csrf_hash()) ?>;
+    var base = <?= json_encode(rtrim(site_url('automations'), '/')) ?>;
+
+    function csrfField() {
+        return '<input type="hidden" name="' + AppDT.esc(csrfName) + '" value="' + AppDT.esc(csrfHash) + '">';
+    }
+
+    AppDT.table('#emailFlowsTable', {
+        url: <?= json_encode(site_url('automations/data?channel=email')) ?>,
+        order: [[3, 'desc']],
+        emptyText: 'No email workflows yet. Click "New email workflow" to build one.',
+        columns: [
+            { data: null, render: function (r) { return '<div class="fw-semibold">' + AppDT.esc(r.name) + '</div>'; } },
+            { data: null, render: function (r) { return '<code>' + AppDT.esc(r.trigger_type) + '</code>'; } },
+            { data: null, render: function (r) {
+                var on = !!r.is_active;
+                if (!perm.edit) return on ? 'On' : 'Off';
+                return '<form action="' + AppDT.esc(base + '/' + r.id + '/toggle') + '" method="post" class="d-inline">' + csrfField() +
+                    '<button type="submit" class="btn btn-sm ' + (on ? 'btn-wa' : 'btn-outline-secondary') + '">' + (on ? 'On' : 'Off') + '</button></form>';
+            } },
+            { data: null, className: 'text-muted small text-nowrap', render: function (r) { return AppDT.esc(r.updated_at); } },
+            { data: null, orderable: false, className: 'text-end', render: function (r) {
+                var h = '<div class="table-actions justify-content-end">';
+                if (perm.edit) {
+                    h += '<a href="' + AppDT.esc(base + '/' + r.id + '/builder') + '" class="btn btn-sm btn-outline-secondary" title="Builder"><i class="fas fa-project-diagram"></i></a> ';
+                }
+                if (perm.del) {
+                    h += '<button type="button" class="btn btn-sm btn-outline-danger" data-confirm-delete data-url="' + AppDT.esc(base + '/' + r.id + '/delete') + '" title="Delete"><i class="fas fa-trash"></i></button>';
+                }
+                return h + '</div>';
+            } }
+        ]
+    });
+});
+</script>
 <script>
 $(function () {
     var dripModal = new bootstrap.Modal(document.getElementById('dripModal'));

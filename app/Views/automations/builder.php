@@ -10,14 +10,14 @@ $automation = $automation ?? [];
 $id = (int) ($automation['id'] ?? 0);
 $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
 ?>
-<div class="flow-shell" id="flowBuilder"
+<div class="flow-shell<?= ($channel ?? 'whatsapp') === 'email' ? ' flow-email' : '' ?>" id="flowBuilder"
      data-id="<?= $id ?>"
      data-save-url="<?= site_url('automations/' . $id . '/builder') ?>"
      data-csrf="<?= csrf_hash() ?>">
 
     <header class="flow-topbar">
         <div class="flow-topbar-left">
-            <a href="<?= site_url('automations') ?>" class="btn btn-sm btn-outline-secondary" title="Back to workflows"><i class="fas fa-arrow-left"></i></a>
+            <a href="<?= ($channel ?? 'whatsapp') === 'email' ? site_url('automations?channel=email') : site_url('automations') ?>" class="btn btn-sm btn-outline-secondary" title="Back to workflows"><i class="fas fa-arrow-left"></i></a>
             <input type="text" id="flowName" class="flow-name-input" value="<?= esc($automation['name'] ?? 'Untitled workflow') ?>" maxlength="191" aria-label="Workflow name">
             <span class="flow-pill" id="flowTriggerPill"><?= esc($automation['trigger_type'] ?? 'incoming_message') ?></span>
         </div>
@@ -48,10 +48,10 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
     <div class="flow-workspace">
         <aside class="flow-palette">
             <h6><span>Triggers<small>When this happens</small></span></h6>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="incoming_message">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="incoming_message">
                 <i class="fab fa-whatsapp"></i> Incoming WhatsApp
             </div>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="campaign_sent">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="campaign_sent">
                 <i class="fas fa-paper-plane"></i> Campaign Sent
             </div>
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="shopify_event">
@@ -72,10 +72,10 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="incoming_webhook">
                 <i class="fas fa-link"></i> Incoming Webhook
             </div>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="messenger">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="messenger">
                 <i class="fab fa-facebook-messenger"></i> Messenger
             </div>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="instagram">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="instagram">
                 <i class="fab fa-instagram"></i> Instagram
             </div>
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="commerce_event">
@@ -87,7 +87,7 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="form_response">
                 <i class="fas fa-wpforms"></i> New form response
             </div>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="keyword_matched">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="keyword_matched">
                 <i class="fas fa-key"></i> Keyword matched
             </div>
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="tag_added">
@@ -99,30 +99,30 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="birthday">
                 <i class="fas fa-birthday-cake"></i> Birthday
             </div>
-            <div class="palette-item" draggable="true" data-palette="trigger" data-trigger="campaign_replied">
+            <div class="palette-item wa-only" draggable="true" data-palette="trigger" data-trigger="campaign_replied">
                 <i class="fas fa-reply"></i> Campaign reply
             </div>
 
             <h6 class="mt-3"><span>Actions<small>System initiated</small></span></h6>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="system_initiated">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="system_initiated">
                 <i class="fas fa-robot"></i> System initiated
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="response_message">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="response_message">
                 <i class="fab fa-whatsapp"></i> Response message
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="ask_question">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="ask_question">
                 <i class="fas fa-circle-question"></i> Ask question
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="send_media">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="send_media">
                 <i class="fas fa-photo-film"></i> Send media
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="collect_images">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="collect_images">
                 <i class="fas fa-images"></i> Collect Images
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="send_template">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="send_template">
                 <i class="fas fa-file-alt"></i> Send WA template
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="send_text">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="send_text">
                 <i class="fas fa-comment"></i> Send text
             </div>
             <div class="palette-item" draggable="true" data-palette="action" data-action="send_email">
@@ -135,12 +135,12 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
                 <i class="fas fa-pen-to-square"></i> Update attributes (bulk)
             </div>
             <?php if (function_exists('is_ai_enabled') && is_ai_enabled()): ?>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="ai_reply">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="ai_reply">
                 <i class="fas fa-wand-magic-sparkles"></i> AI reply
             </div>
             <?php endif; ?>
             <?php if ((new \App\Libraries\VoiceAgentLeadService())->isActive()): ?>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="ai_call">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="ai_call">
                 <i class="fas fa-phone-volume"></i> AI call
             </div>
             <?php endif; ?>
@@ -153,10 +153,10 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             <div class="palette-item" draggable="true" data-palette="action" data-action="assign_agent">
                 <i class="fas fa-user-tie"></i> Assign agent
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="assign_bot">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="assign_bot">
                 <i class="fas fa-robot"></i> Assign to bot
             </div>
-            <div class="palette-item" draggable="true" data-palette="action" data-action="update_chat_status">
+            <div class="palette-item wa-only" draggable="true" data-palette="action" data-action="update_chat_status">
                 <i class="fas fa-comments"></i> Update chat status
             </div>
             <div class="palette-item" draggable="true" data-palette="action" data-action="add_note">
@@ -168,25 +168,37 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             <div class="palette-item" draggable="true" data-palette="action" data-action="webhook">
                 <i class="fas fa-plug"></i> Webhook
             </div>
+            <div class="palette-item" draggable="true" data-palette="action" data-action="notify_team">
+                <i class="fas fa-bullhorn"></i> Notify team (WhatsApp)
+            </div>
+            <div class="palette-item" draggable="true" data-palette="action" data-action="email_notification">
+                <i class="fas fa-bell"></i> Notify team (email / app)
+            </div>
+            <div class="palette-item" draggable="true" data-palette="action" data-action="create_task">
+                <i class="fas fa-tasks"></i> Create task
+            </div>
+            <div class="palette-item" draggable="true" data-palette="action" data-action="set_deal_stage">
+                <i class="fas fa-columns"></i> Move pipeline stage
+            </div>
             <div class="palette-item" draggable="true" data-palette="condition" data-condition="message_contains">
                 <i class="fas fa-code-branch"></i> If / Else
             </div>
             <div class="palette-item" draggable="true" data-palette="condition" data-condition="ab_split">
                 <i class="fas fa-random"></i> A/B split
             </div>
-            <div class="palette-item" draggable="true" data-palette="condition" data-condition="message_equals">
+            <div class="palette-item wa-only" draggable="true" data-palette="condition" data-condition="message_equals">
                 <i class="fas fa-equals"></i> Message equals
             </div>
-            <div class="palette-item" draggable="true" data-palette="condition" data-condition="caption_contains">
+            <div class="palette-item wa-only" draggable="true" data-palette="condition" data-condition="caption_contains">
                 <i class="fas fa-closed-captioning"></i> Caption contains
             </div>
-            <div class="palette-item" draggable="true" data-palette="condition" data-condition="message_type">
+            <div class="palette-item wa-only" draggable="true" data-palette="condition" data-condition="message_type">
                 <i class="fas fa-photo-video"></i> Message type
             </div>
             <div class="palette-item" draggable="true" data-palette="condition" data-condition="has_tag">
                 <i class="fas fa-tag"></i> Has tag
             </div>
-            <div class="palette-item" draggable="true" data-palette="condition" data-condition="within_window">
+            <div class="palette-item wa-only" draggable="true" data-palette="condition" data-condition="within_window">
                 <i class="fas fa-clock"></i> Within 24h window
             </div>
             <div class="palette-item" draggable="true" data-palette="condition" data-condition="contact_status">
@@ -194,6 +206,9 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             </div>
             <div class="palette-item" draggable="true" data-palette="condition" data-condition="attribute_condition">
                 <i class="fas fa-sliders-h"></i> Attribute condition
+            </div>
+            <div class="palette-item" draggable="true" data-palette="condition" data-condition="business_hours">
+                <i class="fas fa-business-time"></i> Office hours
             </div>
             <div class="palette-item" draggable="true" data-palette="end" data-action="end">
                 <i class="fas fa-flag-checkered"></i> End
@@ -242,6 +257,9 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
             \App\Libraries\WhatsAppTemplateVariables::definitionsForTemplate($t['variables'] ?? null, (string) ($t['body'] ?? ''), $t['raw_payload'] ?? null)),
     ], $templates ?? []),
     'agents' => array_map(static fn ($u) => ['id' => (int) $u['id'], 'name' => $u['name']], $agents ?? []),
+    'deal_stages' => \App\Libraries\Deals::STAGES,
+    'email_providers' => $emailProviders ?? [],
+    'channel' => $channel ?? 'whatsapp',
     'attributes' => array_values($attributes ?? []),
     'attribute_defs' => array_map(static fn ($d) => [
         'label' => $d['label'], 'type' => $d['type'], 'options' => $d['options'],
@@ -249,9 +267,11 @@ $graph = $flowGraph ?? ['nodes' => [], 'edges' => []];
     'webhook_base' => rtrim(site_url('webhooks/automation'), '/'),
     'webhook_query' => (string) (\App\Libraries\TenantContext::get() ?? '') !== '' ? '?t=' . rawurlencode((string) \App\Libraries\TenantContext::get()) : '',
     'fb_app_id' => (string) ($fbAppId ?? ''),
-    'fb_version' => (string) ($fbVersion ?? 'v21.0'),
+    'fb_version' => (string) ($fbVersion ?? \Config\MetaGraph::current()),
     'fb_config_id' => (string) ($fbConfigId ?? ''),
-], JSON_UNESCAPED_UNICODE) ?></script>
+    'fb_saved_login' => (string) ($fbSaved ?? ''),
+    'fb_scopes' => (string) ($fbScopes ?? ''),
+], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

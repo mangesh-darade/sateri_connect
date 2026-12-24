@@ -63,7 +63,48 @@ class EmailProvider
     {
         $this->ensureDriver();
 
+        // A workflow step can pick its own service (options['provider']); anything else uses the default.
+        $pick = strtolower(trim((string) ($options['provider'] ?? '')));
+        unset($options['provider']);
+        if ($pick !== '' && $pick !== $this->driver->getName()) {
+            if (! isset($this->configuredProviders()[$pick])) {
+                return ['ok' => false, 'message' => 'The chosen email service is not set up in Settings.', 'provider' => $pick];
+            }
+            $driver = $this->driverFor($pick);
+            $driver->loadCredentials();
+
+            return $driver->send($to, $subject, $body, $options);
+        }
+
         return $this->driver->send($to, $subject, $body, $options);
+    }
+
+    /**
+     * Email services that have their keys filled in Settings, name => label.
+     *
+     * @return array<string, string>
+     */
+    public function configuredProviders(): array
+    {
+        $list = [];
+        $smtp = $this->settings->getSmtpConfig();
+        if (trim((string) ($smtp['host'] ?? '')) !== '' && trim((string) ($smtp['user'] ?? '')) !== '') {
+            $list[SettingsService::EMAIL_PROVIDER_SMTP] = 'SMTP';
+        }
+        $ses = $this->settings->getSesConfig();
+        if (trim((string) ($ses['access_key'] ?? '')) !== '' && trim((string) ($ses['secret_key'] ?? '')) !== '') {
+            $list[SettingsService::EMAIL_PROVIDER_SES] = 'Amazon SES';
+        }
+        $sendGrid = $this->settings->getSendGridConfig();
+        if (trim((string) ($sendGrid['api_key'] ?? '')) !== '') {
+            $list[SettingsService::EMAIL_PROVIDER_SENDGRID] = 'SendGrid';
+        }
+        $cheerio = $this->settings->getCheerioEmailConfig();
+        if (trim((string) ($cheerio['api_key'] ?? '')) !== '') {
+            $list[SettingsService::EMAIL_PROVIDER_CHEERIO] = 'Cheerio';
+        }
+
+        return $list;
     }
 
     /**
@@ -114,7 +155,12 @@ class EmailProvider
 
     protected function resolveDriver(): EmailDriverInterface
     {
-        return match ($this->settings->getEmailProvider()) {
+        return $this->driverFor($this->settings->getEmailProvider());
+    }
+
+    protected function driverFor(string $name): EmailDriverInterface
+    {
+        return match ($name) {
             SettingsService::EMAIL_PROVIDER_SENDGRID => new SendGridEmailDriver($this->settings, $this->config),
             SettingsService::EMAIL_PROVIDER_CHEERIO  => new CheerioEmailDriver($this->settings, $this->config),
             SettingsService::EMAIL_PROVIDER_SES      => new SesEmailDriver($this->settings, $this->config),

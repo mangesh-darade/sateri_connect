@@ -222,10 +222,14 @@ class AutomationsController extends BaseV1Controller
                 'ai_reply'           => ['data' => ['text' => 'optional extra instruction for the AI, e.g. "answer only about delivery"'], 'note' => 'Needs the AI bot enabled in Settings. The AI hands over to a person when unsure.'],
                 'webhook_call'       => ['data' => ['url' => 'https endpoint', 'method' => 'POST | GET', 'body' => 'optional']],
                 'send_email'         => ['data' => ['subject' => 'subject', 'text' => 'body']],
+                'notify_team'        => ['data' => ['numbers' => 'team WhatsApp numbers with country code, comma separated, up to 10', 'text' => 'message with {{contact.name}} etc.', 'template_name' => 'optional approved template (sent instead of the text)', 'language' => 'template language'], 'note' => 'Sends to the team numbers, not to the contact. Plain text reaches a number only within its 24-hour window.'],
+                'email_notification' => ['data' => ['to' => 'email address', 'user_id' => 'or a user id for an in-app notification', 'subject' => 'subject', 'message' => 'body']],
+                'create_task'        => ['data' => ['title' => 'task text', 'due_days' => 'days from now', 'due_hours' => 'hours from now', 'user_id' => 'optional assignee']],
+                'set_deal_stage'     => ['data' => ['stage' => 'new | contacted | qualified | proposal | won | lost', 'title' => 'name for a new deal', 'value' => 'value for a new deal']],
             ],
             'conditions' => [
                 'node'    => '{ "id": "...", "type": "condition", "data": { "condition_type": "<preset>", "value": "..." } } with edges from it on ports "true" and "false".',
-                'presets' => ['message_contains' => 'value', 'message_equals' => 'value', 'message_type' => 'value: text|image|document|audio', 'has_tag' => 'tag_id', 'within_window' => 'no value', 'contact_status' => 'value: active|inactive|blocked'],
+                'presets' => ['message_contains' => 'value', 'message_equals' => 'value', 'message_type' => 'value: text|image|document|audio', 'has_tag' => 'tag_id', 'within_window' => 'no value', 'business_hours' => 'no value; true = inside Settings > Business hours', 'contact_status' => 'value: active|inactive|blocked'],
             ],
             'limits' => [
                 'Interactive buttons and lists, and free text, only work while the customer has written in the last 24 hours.',

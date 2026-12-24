@@ -204,6 +204,39 @@ class WorkflowValidator
                 $this->checkQuestion($where, $data, $ports, $errors, $warnings);
                 break;
 
+            case 'notify_team':
+                $numbers = preg_split('/[\s,;]+/', (string) ($data['numbers'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                if ($numbers === []) {
+                    $errors[] = $where . 'add at least one team WhatsApp number.';
+                }
+                foreach ($numbers as $number) {
+                    $digits = preg_replace('/\D+/', '', $number) ?? '';
+                    if (strlen($digits) < 8 || strlen($digits) > 15) {
+                        $errors[] = $where . 'team number ' . $number . ' is not a full number with country code.';
+                    }
+                }
+                if (count($numbers) > 10) {
+                    $errors[] = $where . 'at most 10 team numbers.';
+                }
+                if (trim((string) ($data['template_name'] ?? '')) === '' && trim((string) ($data['text'] ?? '')) === '') {
+                    $errors[] = $where . 'write the message or choose a template.';
+                }
+                break;
+
+            case 'email_notification':
+                if (trim((string) ($data['to'] ?? '')) === '' && (int) ($data['user_id'] ?? 0) <= 0) {
+                    $errors[] = $where . 'enter an email address or choose a team member.';
+                } elseif (trim((string) ($data['to'] ?? '')) !== '' && ! filter_var(trim((string) $data['to']), FILTER_VALIDATE_EMAIL)) {
+                    $errors[] = $where . 'the email address is not valid.';
+                }
+                break;
+
+            case 'set_deal_stage':
+                if (! isset(Deals::STAGES[(string) ($data['stage'] ?? '')])) {
+                    $errors[] = $where . 'choose a pipeline stage.';
+                }
+                break;
+
             case 'ai_call':
                 if (! (new VoiceAgentLeadService())->isActive()) {
                     $warnings[] = $where . 'the AI voice agent is not switched on with consent confirmed (Settings, AI Voice Agent), so this step will be skipped.';

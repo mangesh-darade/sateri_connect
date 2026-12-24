@@ -599,3 +599,8 @@ body.flow-builder-page .swal2-container {
         max-height: 180px;
     }
 }
+
+/* Email workflows: hide blocks that only work in a WhatsApp chat */
+.flow-email .palette-item.wa-only {
+    display: none;
+}

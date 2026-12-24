@@ -483,6 +483,11 @@ class AutomationEngine
             return crc32($seed) % 100 < $percent;
         }
 
+        // Office hours: "true" while Settings > Business hours says the team is working.
+        if ($preset === 'business_hours') {
+            return (new BusinessHours())->isOpen();
+        }
+
         if ($preset === 'within_window') {
             $contact = $context['contact'] ?? null;
             if (! is_array($contact) && ! empty($context['contact_id'])) {
@@ -563,7 +568,7 @@ class AutomationEngine
                 })($config),
                 'value'    => $config['value'] ?? '',
             ] + $config,
-            'has_tag', 'within_window' => $config,
+            'has_tag', 'within_window', 'business_hours' => $config,
             default => $config,
         };
     }
@@ -831,6 +836,44 @@ class AutomationEngine
 
             case 'email_notification':
                 $this->sendEmailNotification($config, $context);
+                break;
+
+            case 'notify_team':
+                $this->notifyTeam($config, $context);
+                break;
+
+            case 'create_task':
+                if ($contactId > 0) {
+                    if (! is_array($context['contact'] ?? null)) {
+                        $context['contact'] = $this->contacts->find($contactId) ?? [];
+                    }
+                    $title = trim($this->interpolate((string) ($config['title'] ?? ''), $context));
+                    if ($title === '') {
+                        $title = trim('Follow up ' . $this->interpolate('{{contact.name}}', $context));
+                    }
+                    $minutes  = max(0, (int) ($config['due_days'] ?? 0)) * 1440 + max(0, (int) ($config['due_hours'] ?? 0)) * 60;
+                    $assignee = (int) ($config['user_id'] ?? 0);
+                    if ($assignee <= 0) {
+                        $contact  = $this->contacts->find($contactId);
+                        $assignee = (int) ($contact['assigned_to'] ?? 0);
+                    }
+                    model(\App\Models\ContactTaskModel::class)->insert([
+                        'contact_id'  => $contactId,
+                        'title'       => mb_substr($title, 0, 191),
+                        'due_at'      => date('Y-m-d H:i:s', time() + $minutes * 60),
+                        'assigned_to' => $assignee > 0 ? $assignee : null,
+                        'status'      => 'open',
+                    ]);
+                }
+                break;
+
+            case 'set_deal_stage':
+                if ($contactId > 0) {
+                    if (! is_array($context['contact'] ?? null)) {
+                        $context['contact'] = $this->contacts->find($contactId) ?? [];
+                    }
+                    $this->setDealStage($config, $context, $contactId);
+                }
                 break;
 
             default:
@@ -1825,6 +1868,7 @@ class AutomationEngine
             'unsubscribe_url' => $unsubUrl,
             'html'            => $isHtml,
             'purpose'         => \App\Models\EmailSenderModel::PURPOSE_MARKETING,
+            'provider'        => (string) ($config['provider'] ?? ''),
         ]);
         if (! ($result['ok'] ?? false)) {
             $context['_action_failed'] = true;
@@ -2572,6 +2616,112 @@ class AutomationEngine
      * @param array<string, mixed> $config
      * @param array<string, mixed> $context
      */
+    /**
+     * Send the contact's details to team members on WhatsApp (not to the contact).
+     * Each team number is kept as a contact so the normal queue, wallet and delivery checks apply.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $context
+     */
+    protected function notifyTeam(array $config, array &$context): void
+    {
+        $numbers = preg_split('/[\s,;]+/', (string) ($config['numbers'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($numbers === []) {
+            log_message('warning', 'notify_team skipped: no team number set.');
+
+            return;
+        }
+        $contactId = (int) ($context['contact_id'] ?? 0);
+        if (! is_array($context['contact'] ?? null) && $contactId > 0) {
+            $context['contact'] = $this->contacts->find($contactId) ?? [];
+        }
+        $useTemplate = trim((string) ($config['template_name'] ?? '')) !== '';
+        $text        = trim($this->interpolate((string) ($config['text'] ?? ''), $context));
+        if (! $useTemplate && $text === '') {
+            log_message('warning', 'notify_team skipped: no message text.');
+
+            return;
+        }
+
+        $digitsList = [];
+        foreach ($numbers as $raw) {
+            $digitsList[] = preg_replace('/\D+/', '', $raw) ?? '';
+        }
+        // A team member's own message must not alert the team again (two auto-replies would loop).
+        $from = preg_replace('/\D+/', '', (string) ($context['contact']['mobile'] ?? $context['contact']['phone'] ?? '')) ?? '';
+        if ($from !== '' && in_array($from, $digitsList, true)) {
+            return;
+        }
+
+        $done = [];
+        foreach ($numbers as $raw) {
+            $digits = preg_replace('/\D+/', '', $raw) ?? '';
+            if (strlen($digits) < 8 || strlen($digits) > 15 || isset($done[$digits]) || count($done) >= 10) {
+                continue;
+            }
+            $done[$digits] = true;
+            // One alert per team number and contact every 10 minutes, so repeated messages cannot drain the wallet.
+            $capKey = 'notify_team_' . md5((string) TenantContext::get() . '|' . $digits . '|' . $contactId);
+            if (cache()->get($capKey) !== null) {
+                continue;
+            }
+            $created = false;
+            $team    = $this->contacts->findOrCreateForChannel('whatsapp', $digits, ['name' => 'Team ' . $digits], $created);
+            $teamId  = (int) ($team['id'] ?? 0);
+            if ($teamId <= 0 || $teamId === $contactId) {
+                continue;
+            }
+            cache()->save($capKey, 1, 600);
+            // Only a number this block just created gets the admin's opt-in. An existing contact keeps its own
+            // consent (no upgrade, no lifting a pause); STOP is never overridden.
+            if ($created) {
+                service('whatsAppConsent')->optInIfMissing($team, 'direct_input');
+            }
+
+            if ($useTemplate) {
+                $teamContext               = $context;
+                $teamContext['contact_id'] = $teamId;
+                $this->executeAction('send_template', $config, $teamContext);
+                continue;
+            }
+            $this->queue->enqueue($teamId, 'text', ['text' => $text], null, (int) ($config['priority'] ?? 3));
+        }
+    }
+
+    /**
+     * Move the contact's latest deal to a stage, or open a deal there when the contact has none.
+     *
+     * @param array<string, mixed> $config
+     * @param array<string, mixed> $context
+     */
+    protected function setDealStage(array $config, array $context, int $contactId): void
+    {
+        $stage = (string) ($config['stage'] ?? '');
+        if (! isset(Deals::STAGES[$stage])) {
+            log_message('warning', 'set_deal_stage skipped: unknown stage {s}.', ['s' => $stage]);
+
+            return;
+        }
+        $deals = model(\App\Models\DealModel::class);
+        $deal  = $deals->where('contact_id', $contactId)->orderBy('id', 'DESC')->first();
+        if ($deal !== null) {
+            (new Deals())->move((int) $deal['id'], $stage);
+
+            return;
+        }
+        $title = trim($this->interpolate((string) ($config['title'] ?? ''), $context));
+        if ($title === '') {
+            $title = trim($this->interpolate('{{contact.name}}', $context) . ' deal');
+        }
+        $value = (float) ($config['value'] ?? 0);
+        $deals->insert([
+            'contact_id' => $contactId,
+            'title'      => mb_substr($title, 0, 191),
+            'value'      => $value > 0 && $value <= Deals::MAX_VALUE ? $value : 0,
+            'stage'      => $stage,
+        ]);
+    }
+
     protected function sendEmailNotification(array $config, array $context): void
     {
         $to      = (string) ($config['to'] ?? '');
@@ -2600,7 +2750,8 @@ class AutomationEngine
             return;
         }
 
-        $result = service('emailProvider')->send($to, $subject, $message);
+        // Contact names and messages come from outside: send them as text, never as HTML.
+        $result = service('emailProvider')->send($to, $subject, nl2br(esc($message)), ['html' => true, 'provider' => (string) ($config['provider'] ?? '')]);
         if (! ($result['ok'] ?? false)) {
             log_message('error', 'Automation email failed: {debug}', ['debug' => $result['message'] ?? 'unknown']);
         }

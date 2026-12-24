@@ -47,6 +47,7 @@ class WorkflowExchange
             }
             $list[] = self::withoutSecrets([
                 'name'           => (string) $row['name'],
+                'channel'        => (string) ($row['channel'] ?? 'whatsapp'),
                 'trigger_type'   => (string) $row['trigger_type'],
                 'trigger_config' => is_array($row['trigger_config'] ?? null) ? $row['trigger_config'] : null,
                 'priority'       => (int) ($row['priority'] ?? 10),
@@ -149,6 +150,9 @@ class WorkflowExchange
         if (is_string($prepared)) {
             return ['ok' => false, 'status' => 422, 'message' => $prepared];
         }
+
+        // Updating from JSON keeps the workflow in its own list (WhatsApp or Email).
+        unset($prepared['row']['channel']);
 
         $db = db_connect();
         try {
@@ -269,6 +273,7 @@ class WorkflowExchange
         return [
             'row'   => [
                 'name'           => $name,
+                'channel'        => ($item['channel'] ?? 'whatsapp') === 'email' ? 'email' : 'whatsapp',
                 'trigger_type'   => $item['trigger_type'],
                 'trigger_config' => is_array($item['trigger_config'] ?? null) ? $item['trigger_config'] : null,
                 'flow_graph'     => $graph,
