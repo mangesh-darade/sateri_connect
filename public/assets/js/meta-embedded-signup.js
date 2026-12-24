@@ -16,8 +16,8 @@
     var SDK_OAUTH_REDIRECT = 'https://staticxx.facebook.com/x/connect/xd_arbiter/?version=46';
 
     function normalizeVersion(v) {
-        v = String(v || 'v21.0').trim();
-        if (!v) return 'v21.0';
+        v = String(v || 'v26.0').trim();
+        if (!v) return 'v26.0';
         return v.indexOf('v') === 0 ? v : ('v' + v);
     }
 

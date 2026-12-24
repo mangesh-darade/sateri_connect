@@ -34,6 +34,10 @@ class WhatsAppMessageReviser
 
                 return $this->ok('edited', $waMessageId, $result, 'Message updated on WhatsApp.');
             } catch (Throwable $e) {
+                // No clear answer: sending a new message now could leave the customer with two.
+                if (WhatsAppConsentService::isOutcomeUnknown($e->getMessage())) {
+                    return $this->unconfirmed();
+                }
                 log_message('info', 'WhatsAppMessageReviser: edit not available, sending as a new message: {msg}', [
                     'msg' => $e->getMessage(),
                 ]);
@@ -59,12 +63,24 @@ class WhatsAppMessageReviser
                 'msg' => $e->getMessage(),
             ]);
 
+            if (WhatsAppConsentService::isOutcomeUnknown($e->getMessage())) {
+                return $this->unconfirmed();
+            }
+
             return [
                 'ok'      => false,
                 'status'  => 502,
                 'message' => 'WhatsApp could not send the message right now. Please try again.',
             ];
         }
+    }
+
+    /**
+     * @return array{ok: bool, status: int, message: string}
+     */
+    private function unconfirmed(): array
+    {
+        return ['ok' => false, 'status' => 502, 'message' => 'WhatsApp did not confirm the message. Check the chat before sending it again.'];
     }
 
     /**

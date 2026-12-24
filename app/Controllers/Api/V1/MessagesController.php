@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers\Api\V1;
 
+use App\Libraries\MetaApiErrorMapper;
 use App\Libraries\WhatsAppTemplateSendGuard;
 use App\Models\ContactModel;
 use App\Models\ConversationModel;
@@ -118,7 +119,7 @@ class MessagesController extends BaseV1Controller
         } catch (Throwable $e) {
             log_message('error', 'API Messages::sendText error: ' . $e->getMessage());
 
-            return $this->respondError('Failed to send WhatsApp message: ' . $e->getMessage(), 500);
+            return $this->respondError('Failed to send WhatsApp message: ' . MetaApiErrorMapper::forUser($e), 500);
         }
     }
 
@@ -267,7 +268,7 @@ class MessagesController extends BaseV1Controller
         } catch (Throwable $e) {
             log_message('error', 'API Messages::sendTemplate error: ' . $e->getMessage());
 
-            return $this->respondError('Failed to send WhatsApp template: ' . $e->getMessage(), 400);
+            return $this->respondError('Failed to send WhatsApp template: ' . MetaApiErrorMapper::forUser($e), 400);
         }
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use CodeIgniter\HTTP\Exceptions\HTTPException;
 use Config\Services;
 use Config\WhatsApp as WhatsAppConfig;
 use RuntimeException;
@@ -22,7 +23,7 @@ class MetaCloudAPI
     protected string $accessToken = '';
     protected string $phoneNumberId = '';
     protected string $wabaId = '';
-    protected string $apiVersion = 'v25.0';
+    protected string $apiVersion = 'v26.0';
 
     public function __construct(?SettingsService $settings = null, ?WhatsAppConfig $config = null)
     {
@@ -38,7 +39,7 @@ class MetaCloudAPI
         $this->accessToken   = (string) ($meta['access_token'] ?? '');
         $this->phoneNumberId = (string) ($meta['phone_number_id'] ?? '');
         $this->wabaId        = (string) ($meta['waba_id'] ?? '');
-        $this->apiVersion    = (string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v25.0') ?: 'v25.0';
+        $this->apiVersion    = (string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v26.0') ?: 'v26.0';
     }
 
     /**
@@ -54,6 +55,8 @@ class MetaCloudAPI
         $url       = $this->buildUrl($endpoint);
         $attempts  = 0;
         $lastError = 'Unknown Meta Graph API error';
+        // A repeated send is a second message to the customer, so sends are repeated only after HTTP 429.
+        $isSend = $this->isMessageSend($method, $endpoint, $data);
 
         while ($attempts <= $this->config->maxRetries) {
             $attempts++;
@@ -156,6 +159,13 @@ class MetaCloudAPI
                     'detail'           => $method . ' ' . $endpoint . ' :: ' . mb_substr($apiMessage, 0, 400),
                 ], 'error');
 
+                if ($isSend && $status >= 500) {
+                    throw new RuntimeException(
+                        WhatsAppConsentService::UNCONFIRMED_MESSAGE . (! empty($parsed['code']) ? ' [Meta #' . $parsed['code'] . ']' : ''),
+                        $status
+                    );
+                }
+
                 if (in_array($status, [429, 500, 502, 503, 504], true) && $attempts <= $this->config->maxRetries) {
                     $delay = $this->config->retryDelaySeconds * (2 ** ($attempts - 1));
                     usleep((int) ($delay * 1_000_000));
@@ -177,9 +187,19 @@ class MetaCloudAPI
                     $human .= ' [Meta #' . $parsed['code'] . ']';
                 }
                 throw new RuntimeException($human, $status);
+            } catch (HTTPException $e) {
+                if ($isSend) {
+                    throw $this->sendTransportError($e);
+                }
+
+                throw $e;
             } catch (RuntimeException $e) {
                 throw $e;
             } catch (Throwable $e) {
+                if ($isSend) {
+                    throw $this->sendTransportError($e);
+                }
+
                 $lastError = $e->getMessage();
                 if ($attempts <= $this->config->maxRetries) {
                     $delay = $this->config->retryDelaySeconds * (2 ** ($attempts - 1));
@@ -192,6 +212,40 @@ class MetaCloudAPI
         }
 
         throw new RuntimeException('Meta WhatsApp API error after retries: ' . $lastError);
+    }
+
+    /**
+     * POST .../messages that puts a message in front of the customer (a read receipt does not).
+     *
+     * @param array<string, mixed>|null $data
+     */
+    protected function isMessageSend(string $method, string $endpoint, ?array $data): bool
+    {
+        return strtoupper($method) === 'POST'
+            && str_ends_with(rtrim($endpoint, '/'), '/messages')
+            && ! isset($data['status']);
+    }
+
+    /**
+     * Network failure during a send. Only errors raised before the request left this server prove that nothing was sent.
+     */
+    protected function sendTransportError(Throwable $e): RuntimeException
+    {
+        MetaGraphLogger::log('messages.transport_error', [
+            'waba_id'         => $this->wabaId,
+            'phone_number_id' => $this->phoneNumberId,
+            'detail'          => mb_substr($e->getMessage(), 0, 400),
+        ], 'error');
+
+        // cURL: 5/6 host not resolved, 7 connection refused, 35/60/77 TLS not established.
+        $notSent = preg_match('/^(\d+) : /', $e->getMessage(), $m) === 1
+            && in_array((int) $m[1], [5, 6, 7, 35, 60, 77], true);
+
+        return new RuntimeException(
+            $notSent ? WhatsAppConsentService::NOT_SENT_MESSAGE : WhatsAppConsentService::UNCONFIRMED_MESSAGE,
+            0,
+            $e
+        );
     }
 
     /**
@@ -783,6 +837,12 @@ class MetaCloudAPI
             ],
         ]);
 
+        $status = $response->getStatusCode();
+        if ($status < 200 || $status >= 300) {
+            // The body is Meta's error page here, not the customer's file.
+            throw new RuntimeException('WhatsApp media download failed (HTTP ' . $status . ').', $status);
+        }
+
         $body = (string) $response->getBody();
 
         // 'content' matches CheerioDirectAPI::downloadMedia(); 'contents' kept for older callers.
@@ -859,6 +919,19 @@ class MetaCloudAPI
         }
 
         return $this->request('POST', $this->wabaId . '/message_templates', $payload);
+    }
+
+    /**
+     * Category the provider gave a new template. Meta may pick another one than requested, and it sets the price.
+     *
+     * @param array<string, mixed> $response createTemplate() response
+     */
+    public static function createdCategory(array $response, string $requested): string
+    {
+        $data     = is_array($response['data'] ?? null) ? $response['data'] : $response;
+        $category = is_string($data['category'] ?? null) ? strtoupper(trim($data['category'])) : '';
+
+        return in_array($category, ['MARKETING', 'UTILITY', 'AUTHENTICATION'], true) ? $category : $requested;
     }
 
     /**
@@ -1135,9 +1208,8 @@ class MetaCloudAPI
         $session   = json_decode((string) $sessionResponse->getBody(), true);
         $sessionId = is_array($session) ? trim((string) ($session['id'] ?? '')) : '';
         if ($sessionId === '') {
-            throw new RuntimeException(
-                'Meta could not start the header sample upload: ' . (string) $sessionResponse->getBody()
-            );
+            $this->logUploadError('start', $sessionResponse->getStatusCode(), (string) $sessionResponse->getBody());
+            throw new RuntimeException('Meta could not start the header sample upload. Please try again.');
         }
 
         $uploadResponse = $client->request('POST', $this->buildUrl($sessionId), [
@@ -1153,12 +1225,20 @@ class MetaCloudAPI
         $uploaded = json_decode((string) $uploadResponse->getBody(), true);
         $handle   = is_array($uploaded) ? $this->firstUploadHandle((string) ($uploaded['h'] ?? '')) : '';
         if ($handle === '') {
-            throw new RuntimeException(
-                'Meta did not return a header sample handle: ' . (string) $uploadResponse->getBody()
-            );
+            $this->logUploadError('upload', $uploadResponse->getStatusCode(), (string) $uploadResponse->getBody());
+            throw new RuntimeException('Meta did not accept the header sample file. Please try again or use another file.');
         }
 
         return $handle;
+    }
+
+    protected function logUploadError(string $step, int $status, string $body): void
+    {
+        log_message('error', 'MetaCloudAPI::uploadResumableFile {step} failed: HTTP {status} {body}', [
+            'step'   => $step,
+            'status' => $status,
+            'body'   => mb_substr($body, 0, 1000),
+        ]);
     }
 
     /**
@@ -1404,9 +1484,11 @@ class MetaCloudAPI
         // It also keeps non-overridable template/account events on the current URL.
         $webhookFields = $this->diagnoseAndEnsureWebhookFields($callback, $token);
 
-        // A WABA must be subscribed before Meta accepts an override callback.
-        // Calling this edge without an override is idempotent for the configured app.
-        $this->request('POST', $this->wabaId . '/subscribed_apps');
+        // A WABA must be subscribed before Meta accepts an override callback. Subscribing without an override
+        // removes the one already set, so it is done only when Meta says our app is not subscribed yet.
+        if ($this->isAppMissingOnWaba((string) ($webhookFields['app_id'] ?? '') ?: (string) ($meta['app_id'] ?? ''))) {
+            $this->request('POST', $this->wabaId . '/subscribed_apps');
+        }
 
         $result = $this->request('POST', $this->wabaId . '/subscribed_apps', [
             'override_callback_uri' => $callback,
@@ -1422,6 +1504,36 @@ class MetaCloudAPI
             'provider'              => 'meta',
             'webhook_fields'        => $webhookFields,
         ];
+    }
+
+    /**
+     * True only when Meta's list of subscribed apps was read and our app is not in it.
+     */
+    protected function isAppMissingOnWaba(string $appId): bool
+    {
+        try {
+            $subs = $this->request('GET', $this->wabaId . '/subscribed_apps');
+        } catch (Throwable $e) {
+            log_message('warning', 'MetaCloudAPI subscribed_apps check failed: {msg}', ['msg' => $e->getMessage()]);
+
+            return false;
+        }
+        if (! is_array($subs['data'] ?? null)) {
+            return false;
+        }
+        if ($subs['data'] === []) {
+            return true;
+        }
+        if (trim($appId) === '') {
+            return false;
+        }
+        foreach ($subs['data'] as $row) {
+            if ((string) ($row['whatsapp_business_api_data']['id'] ?? '') === trim($appId)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -2106,7 +2218,13 @@ class MetaCloudAPI
         try {
             $result = $this->request('POST', $this->phoneNumberId . '/messages', $payload);
         } catch (Throwable $e) {
-            $wallet->refundTransaction($txnId, 'Send failed');
+            if (str_starts_with($e->getMessage(), WhatsAppConsentService::UNCONFIRMED_PREFIX)) {
+                // Meta may have delivered (and billed) it: keep the charge. The reference lets wallet:settle
+                // give it back after the undelivered period.
+                $wallet->attachReference($txnId, 'unconfirmed-tx-' . $txnId);
+            } else {
+                $wallet->refundTransaction($txnId, 'Send failed');
+            }
 
             throw $e;
         }

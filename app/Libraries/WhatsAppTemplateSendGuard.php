@@ -137,10 +137,14 @@ final class WhatsAppTemplateSendGuard
                 continue;
             }
 
-            $params[] = [
+            $param = [
                 'type' => 'text',
                 'text' => $value,
             ];
+            if (($definition['style'] ?? '') === 'named') {
+                $param['parameter_name'] = $key;
+            }
+            $params[] = $param;
         }
 
         if ($missing !== []) {

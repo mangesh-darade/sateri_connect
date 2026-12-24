@@ -258,7 +258,14 @@ class InboxController extends BaseV1Controller
             return $this->respondError('Contact has no channel recipient id.', 422);
         }
 
-        $result     = $pageApi->sendText($recipientId, $text, $channel);
+        try {
+            // Reply from the Page (or its Instagram account) this conversation came in on.
+            $result = (new \App\Libraries\ChannelSender())->pageApiFor($contact)->sendText($recipientId, $text, $channel);
+        } catch (Throwable $e) {
+            log_message('error', 'API Inbox::reply failed contact={id}: {msg}', ['id' => $contactId, 'msg' => $e->getMessage()]);
+
+            return $this->respondError(\App\Libraries\MetaApiErrorMapper::forUser($e, $channel), 502);
+        }
         $externalId = (string) ($result['message_id'] ?? $result['id'] ?? '');
 
         $conversation = model(ConversationModel::class)->findOrCreateForContact($contactId, $channel);

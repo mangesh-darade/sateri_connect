@@ -36,6 +36,14 @@ class WhatsAppConsentService
 
     public const POLICY_PREFIX = 'Policy blocked:';
 
+    /** The send got no clear answer (server error, timeout): the customer may have it, so it is never resent automatically. */
+    public const UNCONFIRMED_PREFIX = 'Delivery not confirmed:';
+
+    public const UNCONFIRMED_MESSAGE = self::UNCONFIRMED_PREFIX . ' WhatsApp did not confirm this message, so it may already have been delivered. Check the chat before you send it again.';
+
+    /** The connection to the provider was never made, so nothing was sent. */
+    public const NOT_SENT_MESSAGE = 'Message not sent: could not connect to WhatsApp. Please send it again.';
+
     public const HEALTH_OK         = 'ok';
     public const HEALTH_FLAGGED    = 'flagged';
     public const HEALTH_RESTRICTED = 'restricted';
@@ -1325,11 +1333,10 @@ class WhatsAppConsentService
 
         try {
             $response = service('whatsApp')->createTemplate([
-                'name'                  => $name,
-                'language'              => $language,
-                'category'              => 'MARKETING',
-                'components'            => $components,
-                'allow_category_change' => true,
+                'name'       => $name,
+                'language'   => $language,
+                'category'   => 'MARKETING',
+                'components' => $components,
             ]);
         } catch (Throwable $e) {
             log_message('error', 'Consent template create failed: {msg}', ['msg' => $e->getMessage()]);
@@ -1347,7 +1354,7 @@ class WhatsAppConsentService
             'meta_id'       => ! empty($data['id']) ? (string) $data['id'] : null,
             'name'          => $name,
             'language'      => $language,
-            'category'      => 'MARKETING',
+            'category'      => MetaCloudAPI::createdCategory($response, 'MARKETING'),
             'template_type' => 'default',
             'status'        => $status,
             'body'          => $body,
@@ -1431,14 +1438,46 @@ class WhatsAppConsentService
         return null;
     }
 
+    /**
+     * True when a send ended without a clear answer (HTTP 5xx, timeout, dropped connection). Also covers the
+     * External and Page API wording and errors saved before UNCONFIRMED_PREFIX existed.
+     */
+    public static function isOutcomeUnknown(string $message): bool
+    {
+        if (str_contains($message, self::UNCONFIRMED_PREFIX)) {
+            return true;
+        }
+
+        foreach ([
+            '/^External WhatsApp API (error: HTTP 5\d\d\b|request failed:)/',
+            '/^Meta Page API (HTTP )?5\d\d\b/',
+            '/^Meta (Page Messaging|WhatsApp API) request failed:/',
+            '/^\d{1,2} : /',
+            '/\bcURL error \d+/i',
+            '/\[Meta #(1|2|131000|131016)\]/',
+        ] as $pattern) {
+            if (preg_match($pattern, $message) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static function isRetryableError(string $message): bool
     {
+        if (self::isOutcomeUnknown($message) || str_starts_with($message, self::NOT_SENT_MESSAGE)) {
+            return false;
+        }
+
         if (str_starts_with($message, self::POLICY_PREFIX)
             || str_starts_with($message, ChannelSender::BLOCKED_PREFIX)
             || str_contains($message, 'Outside the 24-hour')
             || str_contains($message, 'Contact has no valid mobile')
             || str_contains($message, 'Contact not found')
             || str_contains($message, 'Unsupported queue message type')
+            // Set by the campaign flush on rows another worker may be sending right now.
+            || str_starts_with($message, 'Send failed during campaign start')
             || str_starts_with($message, 'Insufficient wallet balance')
             || str_starts_with($message, 'Spending limit reached')
             || str_starts_with($message, 'No WhatsApp rate is set')

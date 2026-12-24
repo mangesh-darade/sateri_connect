@@ -627,10 +627,10 @@ class Webhooks extends Controller
         $mediaUrl = null;
         $mediaId  = null;
 
-        if (! empty($message['attachments'][0]) && is_array($message['attachments'][0])) {
-            $att  = $message['attachments'][0];
-            $type = strtolower((string) ($att['type'] ?? 'file'));
-            $mediaUrl = (string) ($att['payload']['url'] ?? '');
+        $attachments = $this->pageAttachments($message);
+        if ($attachments !== []) {
+            $type     = $attachments[0]['type'];
+            $mediaUrl = $attachments[0]['url'];
             if ($text === '' && $mediaUrl !== '') {
                 $text = '[' . $type . ']';
             }
@@ -677,8 +677,32 @@ class Webhooks extends Controller
             return;
         }
 
+        // Further files of the same message get their own bubble; bots and automations run once, for the first row.
+        $lastMessageId = $messageId;
+        foreach (array_slice($attachments, 1) as $extra) {
+            try {
+                $extraId = $messages->insert([
+                    'contact_id'      => $contactId,
+                    'conversation_id' => (int) $conversation['id'],
+                    'channel'         => $channel,
+                    'direction'       => 'inbound',
+                    'message_type'    => $extra['type'],
+                    'content'         => $extra['url'] !== '' ? '[' . $extra['type'] . ']' : null,
+                    'media_url'       => $extra['url'] !== '' ? $extra['url'] : null,
+                    'payload'         => ['parent_message_id' => (int) $messageId],
+                    'status'          => 'received',
+                    'is_read'         => 0,
+                ]);
+                if ($extraId) {
+                    $lastMessageId = $extraId;
+                }
+            } catch (Throwable $e) {
+                log_message('error', 'Page messaging extra attachment not stored: {msg}', ['msg' => $e->getMessage()]);
+            }
+        }
+
         model(ConversationModel::class)->update((int) $conversation['id'], [
-            'last_message_id' => $messageId,
+            'last_message_id' => $lastMessageId,
             'last_message_at' => $now,
             'status'          => 'open',
         ]);
@@ -742,6 +766,29 @@ class Webhooks extends Controller
     }
 
     /**
+     * Every file of a Messenger / Instagram message, in order.
+     *
+     * @param array<string, mixed> $message
+     *
+     * @return list<array{type: string, url: string}>
+     */
+    protected function pageAttachments(array $message): array
+    {
+        $list = [];
+        foreach ((array) ($message['attachments'] ?? []) as $att) {
+            if (! is_array($att) || $att === []) {
+                continue;
+            }
+            $list[] = [
+                'type' => strtolower((string) ($att['type'] ?? 'file')),
+                'url'  => (string) ($att['payload']['url'] ?? ''),
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
      * @param array<string, mixed> $message
      * @param list<array<string, mixed>> $contactsMeta
      * @param array<string, mixed> $metadata Webhook value.metadata (phone_number_id, display_phone_number)
@@ -750,6 +797,22 @@ class Webhooks extends Controller
     {
         $from = normalize_phone((string) ($message['from'] ?? ''));
         if ($from === '') {
+            // A user who hides the number behind a username comes with from_user_id only. Contacts are keyed by
+            // mobile number, so this message cannot be stored yet.
+            log_message('error', 'Inbound WhatsApp message dropped: no sender phone number (type={type}, from_user_id={uid}, pnid={pnid}).', [
+                'type' => (string) ($message['type'] ?? ''),
+                'uid'  => ! empty($message['from_user_id']) ? 'present' : 'missing',
+                'pnid' => (string) ($metadata['phone_number_id'] ?? ''),
+            ]);
+
+            return;
+        }
+
+        // An emoji reaction is not a customer message: no opt-in, no bots, no 24h window. It is not stored,
+        // because any inbound row counts as a customer reply for the window and the response-time reports.
+        if (($message['type'] ?? '') === 'reaction') {
+            $this->handleReaction($message);
+
             return;
         }
 
@@ -926,6 +989,10 @@ class Webhooks extends Controller
             'last_message_at' => $now,
             'last_reply_at'   => $now,
         ]);
+
+        if ($adId !== '') {
+            $this->markAdContact($contactId);
+        }
 
         (new OutgoingWebhooks())->dispatch('message.received', [
             'message_id'      => (int) $messageId,
@@ -1155,6 +1222,25 @@ class Webhooks extends Controller
             } catch (Throwable $ignored) {
             }
         }
+    }
+
+    /** Customer's emoji reaction, kept on the message it reacts to. An empty emoji means it was removed. */
+    protected function handleReaction(array $message): void
+    {
+        $targetId = (string) ($message['reaction']['message_id'] ?? '');
+        if ($targetId === '') {
+            return;
+        }
+
+        $messages = model(MessageModel::class);
+        $target   = $messages->findByWaMessageId($targetId);
+        if ($target === null) {
+            return;
+        }
+
+        $payload             = is_array($target['payload'] ?? null) ? $target['payload'] : [];
+        $payload['reaction'] = (string) ($message['reaction']['emoji'] ?? '');
+        $messages->update((int) $target['id'], ['payload' => $payload]);
     }
 
     /**
@@ -1631,4 +1717,37 @@ class Webhooks extends Controller
             'status'          => 'open',
         ]);
     }
+
+    /**
+     * A contact who wrote from a Click-to-WhatsApp ad is found in Contacts like any other ad lead:
+     * by the "WhatsApp Ad Lead" group and, when it has no source yet, by the source filter.
+     */
+    private function markAdContact(int $contactId): void
+    {
+        try {
+            $contacts = model(ContactModel::class);
+            $contact  = $contacts->find($contactId);
+            if (! is_array($contact)) {
+                return;
+            }
+            $custom = $contact['custom_fields'] ?? [];
+            if (is_string($custom)) {
+                $custom = json_decode($custom, true);
+            }
+            $custom = is_array($custom) ? $custom : [];
+            if (trim((string) ($custom['source'] ?? '')) === '') {
+                $custom['source'] = 'WhatsApp ad';
+                $contacts->update($contactId, ['custom_fields' => $custom]);
+            }
+
+            $tagModel = model(\App\Models\TagModel::class);
+            $tag      = $tagModel->findOrCreateByName('WhatsApp Ad Lead', '#25D366');
+            if (! empty($tag['id'])) {
+                $tagModel->attachContact((int) $tag['id'], $contactId);
+            }
+        } catch (Throwable $e) {
+            log_message('warning', 'Marking WhatsApp ad contact failed: {msg}', ['msg' => $e->getMessage()]);
+        }
+    }
+
 }

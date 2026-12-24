@@ -19,6 +19,9 @@ final class QueueRetryRulesTest extends CIUnitTestCase
             '(#131026) Message undeliverable',
             '(#131047) Re-engagement message',
             '(#131051) Unsupported message type',
+            // The customer may already have it.
+            'cURL error 28: Operation timed out',
+            WhatsAppConsentService::UNCONFIRMED_MESSAGE,
         ] as $message) {
             $this->assertFalse(WhatsAppConsentService::isRetryableError($message), $message);
         }
@@ -26,7 +29,7 @@ final class QueueRetryRulesTest extends CIUnitTestCase
 
     public function testTemporaryErrorsAreRetried(): void
     {
-        $this->assertTrue(WhatsAppConsentService::isRetryableError('cURL error 28: Operation timed out'));
+        $this->assertTrue(WhatsAppConsentService::isRetryableError('WhatsApp API rate limit reached. Wait a moment and try again.'));
         $this->assertTrue(WhatsAppConsentService::isRetryableError('(#2) Service temporarily unavailable'));
     }
 

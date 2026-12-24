@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use Config\MetaGraph;
 use Config\Services;
 use Config\WhatsApp as WhatsAppConfig;
 use RuntimeException;
@@ -21,7 +22,7 @@ class MetaPageMessagingAPI
 
     protected string $pageAccessToken = '';
     protected string $pageId = '';
-    protected string $apiVersion = 'v21.0';
+    protected string $apiVersion = '';
     protected string $graphBaseUrl = 'https://graph.facebook.com';
 
     public function __construct(?SettingsService $settings = null, ?WhatsAppConfig $config = null)
@@ -37,7 +38,7 @@ class MetaPageMessagingAPI
 
         $this->pageAccessToken = (string) ($meta['page_access_token'] ?? '');
         $this->pageId          = (string) ($meta['page_id'] ?? '');
-        $this->apiVersion      = (string) ($meta['api_version'] ?? 'v21.0') ?: 'v21.0';
+        $this->apiVersion      = MetaGraph::usable((string) ($meta['api_version'] ?? ''));
         $this->graphBaseUrl    = rtrim((string) ($meta['graph_base_url'] ?? 'https://graph.facebook.com'), '/');
     }
 
@@ -45,6 +46,7 @@ class MetaPageMessagingAPI
      * Work as one of the connected Pages (meta_pages), e.g. the Page a lead or message came from.
      * Returns false when this client has no such Page; the default Page from Settings stays in use then.
      * The Page of Settings is the default, so single-Page clients behave as before.
+     * An Instagram account id also works (Instagram chats store it): its linked Page is used.
      */
     public function usePage(string $pageId): bool
     {
@@ -58,7 +60,18 @@ class MetaPageMessagingAPI
             if (! $db->tableExists('meta_pages')) {
                 return false;
             }
-            $page = model(\App\Models\MetaPageModel::class)->findByPageId($pageId);
+            $pages = model(\App\Models\MetaPageModel::class);
+            $page  = $pages->findByPageId($pageId);
+            if ($page === null) {
+                $linked = $db->table('meta_pages')->select('page_id')->where('instagram_account_id', $pageId)->where('status', 'active')->get(2)->getResultArray();
+                if (count($linked) === 1) {
+                    $pageId = (string) $linked[0]['page_id'];
+                    if ($pageId === $this->pageId) {
+                        return true;
+                    }
+                    $page   = $pages->findByPageId($pageId);
+                }
+            }
         } catch (Throwable $e) {
             log_message('warning', 'Page lookup failed: {msg}', ['msg' => $e->getMessage()]);
 
@@ -111,21 +124,9 @@ class MetaPageMessagingAPI
 
         $fields = ['leadgen'];
         try {
-            $current = $this->request('GET', $this->pageId . '/subscribed_apps');
-            $rows = is_array($current['data'] ?? null) ? $current['data'] : [];
-            foreach ($rows as $row) {
-                if (! is_array($row)) {
-                    continue;
-                }
-                $existing = $row['subscribed_fields'] ?? [];
-                if (! is_array($existing)) {
-                    continue;
-                }
-                foreach ($existing as $field) {
-                    $field = trim((string) $field);
-                    if ($field !== '' && ! in_array($field, $fields, true)) {
-                        $fields[] = $field;
-                    }
+            foreach ($this->ownSubscribedFields() as $field) {
+                if (! in_array($field, $fields, true)) {
+                    $fields[] = $field;
                 }
             }
         } catch (Throwable $e) {
@@ -159,14 +160,74 @@ class MetaPageMessagingAPI
     {
         $this->ensureConfigured();
 
+        return in_array('leadgen', $this->ownSubscribedFields(), true);
+    }
+
+    /**
+     * Page webhook fields of our own app. subscribed_apps can list other apps of the Page too (a CRM, a chat tool).
+     *
+     * @return list<string>
+     */
+    protected function ownSubscribedFields(): array
+    {
         $current = $this->request('GET', $this->pageId . '/subscribed_apps');
-        foreach ((array) ($current['data'] ?? []) as $row) {
-            if (is_array($row) && in_array('leadgen', (array) ($row['subscribed_fields'] ?? []), true)) {
-                return true;
+        $rows    = is_array($current['data'] ?? null) ? $current['data'] : [];
+
+        return $rows === [] ? [] : self::fieldsOfApp($rows, $this->tokenAppId());
+    }
+
+    /**
+     * @param array<int, mixed> $rows subscribed_apps rows
+     *
+     * @return list<string>
+     */
+    public static function fieldsOfApp(array $rows, string $appId): array
+    {
+        $fields = [];
+        foreach ($rows as $row) {
+            if (! is_array($row) || $appId === '' || (string) ($row['id'] ?? '') !== $appId) {
+                continue;
+            }
+            foreach ((array) ($row['subscribed_fields'] ?? []) as $field) {
+                $field = trim((string) $field);
+                if ($field !== '' && ! in_array($field, $fields, true)) {
+                    $fields[] = $field;
+                }
             }
         }
 
-        return false;
+        return $fields;
+    }
+
+    /** The app the Page token was made with: a subscribe call always acts for that app. */
+    protected function tokenAppId(): string
+    {
+        try {
+            $app = $this->request('GET', 'app', ['fields' => 'id']);
+            $id  = trim((string) ($app['id'] ?? ''));
+            if ($id !== '') {
+                return $id;
+            }
+        } catch (Throwable $e) {
+            log_message('warning', 'Could not read the app of the Page token: {msg}', ['msg' => $e->getMessage()]);
+        }
+
+        return (string) (new FacebookLeadConnectService())->leadApp()['app_id'];
+    }
+
+    /**
+     * Instagram account linked to the Page this token belongs to. "me" is the Page itself only for a real
+     * Page token, so an id typed in Settings cannot pass as owned. Empty when none is linked.
+     */
+    public function linkedInstagramId(): string
+    {
+        $this->ensureConfigured();
+        $page = $this->request('GET', 'me', ['fields' => 'id,instagram_business_account']);
+        if ((string) ($page['id'] ?? '') !== $this->pageId) {
+            return '';
+        }
+
+        return trim((string) ($page['instagram_business_account']['id'] ?? ''));
     }
 
     /**
@@ -323,7 +384,9 @@ class MetaPageMessagingAPI
 
                 $lastError = $this->formatError($decoded, $status);
 
-                if (! in_array($status, [429, 500, 502, 503, 504], true) || $attempts > $this->config->maxRetries) {
+                // A send that got no clear answer is not repeated: Meta may already have delivered it.
+                $retryable = $status === 429 || ($method === 'GET' && in_array($status, [500, 502, 503, 504], true));
+                if (! $retryable || $attempts > $this->config->maxRetries) {
                     throw new RuntimeException($lastError);
                 }
 
@@ -332,7 +395,7 @@ class MetaPageMessagingAPI
                 throw $e;
             } catch (Throwable $e) {
                 $lastError = $e->getMessage();
-                if ($attempts > $this->config->maxRetries) {
+                if ($method !== 'GET' || $attempts > $this->config->maxRetries) {
                     throw new RuntimeException('Meta Page Messaging request failed: ' . $lastError, 0, $e);
                 }
                 usleep((int) (250000 * $attempts));

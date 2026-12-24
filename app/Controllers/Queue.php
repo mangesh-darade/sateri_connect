@@ -112,15 +112,28 @@ class Queue extends BaseController
         }
 
         $model = model(MessageQueueModel::class);
-        $count = $model->where('status', 'failed')
-            ->set([
-                'status'        => 'pending',
-                'scheduled_at'  => date('Y-m-d H:i:s'),
-                'error_message' => null,
-                'processed_at'  => null,
-                'attempts'      => 0,
-            ])
-            ->update();
+        $ids   = [];
+        $held  = 0;
+        foreach ($model->select('id, error_message')->where('status', 'failed')->findAll() as $row) {
+            // Meta may already have delivered these: retrying them could send the same message twice.
+            if (\App\Libraries\WhatsAppConsentService::isOutcomeUnknown((string) ($row['error_message'] ?? ''))) {
+                $held++;
+            } else {
+                $ids[] = $row['id'];
+            }
+        }
+        $count = count($ids);
+        if ($ids !== []) {
+            model(MessageQueueModel::class)->whereIn('id', $ids)
+                ->set([
+                    'status'        => 'pending',
+                    'scheduled_at'  => date('Y-m-d H:i:s'),
+                    'error_message' => null,
+                    'processed_at'  => null,
+                    'attempts'      => 0,
+                ])
+                ->update();
+        }
 
         $service = new \App\Libraries\QueueService();
         $stats   = $service->processBatch(50);
@@ -128,6 +141,9 @@ class Queue extends BaseController
         (new ActivityLogger())->log('retry_all', 'queue', 'All failed queue items retried', ['reset' => $count, 'stats' => $stats]);
 
         $msg = sprintf('Retried %d failed item(s). %d sent, %d failed.', $count, $stats['sent'], $stats['failed']);
+        if ($held > 0) {
+            $msg .= sprintf(' %d not retried because delivery was not confirmed; retry them one by one after checking the chat.', $held);
+        }
 
         return $this->request->isAJAX()
             ? $this->jsonResponse(true, ['reset' => $count, 'stats' => $stats], $msg)

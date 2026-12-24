@@ -10,7 +10,7 @@
 
     var appId = String($btn.data('appId') || '');
     var configId = String($btn.data('configId') || '');
-    var apiVersion = String($btn.data('apiVersion') || 'v25.0');
+    var apiVersion = String($btn.data('apiVersion') || 'v26.0');
     var connectUrl = String($btn.data('connectUrl') || '');
     var label = $btn.html();
     var pendingCode = null;

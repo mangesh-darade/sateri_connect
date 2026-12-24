@@ -7,6 +7,7 @@ namespace App\Libraries;
 use App\Models\CapiEventModel;
 use App\Models\ContactModel;
 use App\Models\ConversationModel;
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -147,7 +148,7 @@ class MetaConversionsService
         $events = [];
         foreach ($rows as $row) {
             $item = [
-                'event_name'       => $row['event_name'],
+                'event_name'       => self::metaEventName((string) $row['event_name']),
                 'event_time'       => strtotime((string) $row['event_time'] . ' UTC'),
                 'event_id'         => $row['event_id'],
                 'action_source'    => 'business_messaging',
@@ -192,6 +193,37 @@ class MetaConversionsService
     }
 
     /**
+     * Ads > Tracking: events of the last 30 days per event and status, the last success and the newest failures.
+     * The click id is never returned (only the contact id), so nothing here identifies a person outside the app.
+     *
+     * @return array{by_event: array<string, array<string, int>>, last_sent: ?string, failures: list<array<string, mixed>>, oldest_pending: ?string}
+     */
+    public function diagnostics(): array
+    {
+        $model = model(CapiEventModel::class);
+        $since = date('Y-m-d H:i:s', time() - 30 * 86400);
+
+        $byEvent = [];
+        $rows    = $model->select('event_name, status, COUNT(*) AS n')->where('created_at >=', $since)->groupBy('event_name, status')->findAll();
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            $byEvent[(string) $r['event_name']][(string) $r['status']] = (int) $r['n'];
+        }
+
+        $last    = $model->select('MAX(sent_at) AS t')->where('status', 'sent')->first();
+        $pending = $model->select('MIN(created_at) AS t')->where('status', 'pending')->first();
+
+        $failures = $model->select('event_name, contact_id, event_time, attempts, last_error, updated_at')
+            ->where('status', 'failed')->orderBy('id', 'DESC')->findAll(20);
+
+        return [
+            'by_event'       => $byEvent,
+            'last_sent'      => is_array($last) && ! empty($last['t']) ? (string) $last['t'] : null,
+            'failures'       => is_array($failures) ? $failures : [],
+            'oldest_pending' => is_array($pending) && ! empty($pending['t']) ? (string) $pending['t'] : null,
+        ];
+    }
+
+    /**
      * Events sent and failed in the last 7 days, and how many wait.
      *
      * @return array{sent: int, failed: int, pending: int}
@@ -208,6 +240,12 @@ class MetaConversionsService
         return ['sent' => $by['sent'] ?? 0, 'failed' => $by['failed'] ?? 0, 'pending' => $by['pending'] ?? 0];
     }
 
+    /** Meta's business messaging name for a stored event: our "Lead" is its "LeadSubmitted". */
+    public static function metaEventName(string $stored): string
+    {
+        return $stored === 'Lead' ? 'LeadSubmitted' : $stored;
+    }
+
     /**
      * @param list<array<string, mixed>> $events
      *
@@ -217,7 +255,7 @@ class MetaConversionsService
     {
         try {
             $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
-            $response = $client->post('https://graph.facebook.com/v21.0/' . $dataset . '/events', [
+            $response = $client->post(MetaGraph::base() . '/' . $dataset . '/events', [
                 'headers' => ['Authorization' => 'Bearer ' . $token, 'Content-Type' => 'application/json'],
                 'body'    => (string) json_encode(['data' => $events], JSON_UNESCAPED_SLASHES),
             ]);

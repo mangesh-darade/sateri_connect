@@ -124,8 +124,6 @@ class QueueService
                 continue;
             }
 
-            $stats['processed']++;
-
             if ($minInterval > 0 && $lastSendAt > 0) {
                 $wait = $minInterval - (microtime(true) - $lastSendAt);
                 if ($wait > 0) {
@@ -134,8 +132,17 @@ class QueueService
             }
             $lastSendAt = microtime(true);
 
+            // Another worker took the row over, or it was cancelled, while this batch was running.
+            if (! $this->markSending($item)) {
+                continue;
+            }
+            $stats['processed']++;
+            $accepted = false;
+            $waId     = null;
+
             try {
-                $result = $this->dispatch($item);
+                $result   = $this->dispatch($item);
+                $accepted = true;
                 $waId   = $this->extractMessageId($result);
 
                 if (method_exists($this->queue, 'markSent')) {
@@ -153,6 +160,19 @@ class QueueService
                 $this->updateCampaignOnSuccess($item, $waId);
                 $stats['sent']++;
             } catch (Throwable $e) {
+                if ($accepted) {
+                    // The provider took the message; only our own bookkeeping failed. Never send it again.
+                    log_message('error', 'Queue item {id} was sent but could not be recorded: {msg}', ['id' => $id, 'msg' => $e->getMessage()]);
+                    // The campaign must still move on, or it stays "sending" for ever.
+                    try {
+                        $this->updateCampaignOnSuccess($item, $waId);
+                    } catch (Throwable $again) {
+                        log_message('error', 'Campaign of queue item {id} could not be updated: {msg}', ['id' => $id, 'msg' => $again->getMessage()]);
+                    }
+                    $stats['sent']++;
+                    continue;
+                }
+
                 // Count this attempt before deciding retry vs final failure.
                 $attempts    = ((int) ($item['attempts'] ?? 0)) + 1;
                 $max         = (int) ($item['max_attempts'] ?? 3);
@@ -304,6 +324,8 @@ class QueueService
      */
     protected function claimBatch(int $limit): array
     {
+        $this->failInterruptedSends();
+
         if (method_exists($this->queue, 'claimPending')) {
             return $this->queue->claimPending($limit);
         }
@@ -322,6 +344,63 @@ class QueueService
         unset($item);
 
         return $items;
+    }
+
+    /**
+     * Stamp a claimed row just before its send, so a worker that dies mid-send leaves a trace
+     * (processed_at not older than updated_at). False when the row is no longer ours.
+     *
+     * @param array<string, mixed> $item
+     */
+    protected function markSending(array $item): bool
+    {
+        $db  = db_connect();
+        $now = date('Y-m-d H:i:s');
+        $db->table('message_queue')
+            ->where('id', (int) $item['id'])
+            ->where('status', 'processing')
+            ->where('attempts', (int) ($item['attempts'] ?? 0))
+            ->update(['processed_at' => $now, 'updated_at' => $now]);
+
+        return $db->affectedRows() > 0;
+    }
+
+    /**
+     * Rows whose worker died during the send: the customer may have the message, so they fail instead of
+     * going back to pending. Rows that were claimed but never started are still reclaimed by claimPending().
+     */
+    protected function failInterruptedSends(int $stuckSeconds = 900): void
+    {
+        try {
+            $db   = db_connect();
+            $rows = $db->table('message_queue')
+                ->select('id, campaign_id, contact_id')
+                ->where('status', 'processing')
+                ->where('updated_at <', date('Y-m-d H:i:s', time() - $stuckSeconds))
+                ->where('processed_at >= updated_at', null, false)
+                ->limit(500)
+                ->get()->getResultArray();
+
+            foreach ($rows as $row) {
+                $db->table('message_queue')
+                    ->where('id', (int) $row['id'])
+                    ->where('status', 'processing')
+                    ->update([
+                        'status'        => 'failed',
+                        'failure_type'  => 'permanent',
+                        'error_message' => WhatsAppConsentService::UNCONFIRMED_MESSAGE,
+                        'updated_at'    => date('Y-m-d H:i:s'),
+                    ]);
+                if ($db->affectedRows() < 1 || empty($row['campaign_id'])) {
+                    continue;
+                }
+                $this->updateCampaignContactStatus((int) $row['campaign_id'], (int) $row['contact_id'], 'failed', null, WhatsAppConsentService::UNCONFIRMED_MESSAGE);
+                $this->campaigns->updateStats((int) $row['campaign_id']);
+                service('campaignService')->completeIfFinished((int) $row['campaign_id']);
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'QueueService::failInterruptedSends failed: {msg}', ['msg' => $e->getMessage()]);
+        }
     }
 
     /**

@@ -424,6 +424,7 @@ class Chat extends BaseController
                 : model(InternalNoteModel::class)->getForContact($contactId);
 
             $statusUpdates = [];
+            $reactions     = [];
             if ($afterId > 0) {
                 // Silent poll: refresh delivery ticks (External often skips status webhooks)
                 $this->refreshCheerioOutboundStatuses($contactId, 10);
@@ -433,6 +434,17 @@ class Chat extends BaseController
                     ->where('direction', 'outbound')
                     ->orderBy('id', 'DESC')
                     ->findAll(40);
+                // A reaction changes an older message, which after_id does not return
+                $rows = model(MessageModel::class)
+                    ->select('id, payload')
+                    ->where('contact_id', $contactId)
+                    ->orderBy('id', 'DESC')
+                    ->findAll(40);
+                foreach ($rows as $row) {
+                    if (isset($row['payload']['reaction'])) {
+                        $reactions[] = ['id' => $row['id'], 'emoji' => $row['payload']['reaction']];
+                    }
+                }
             } else {
                 // Opening thread — sync a few recent ticks once
                 $this->refreshCheerioOutboundStatuses($contactId, 6);
@@ -453,6 +465,7 @@ class Chat extends BaseController
                 'notes'           => $notes,
                 'within_24h'      => contact_within_24h_window($contact, true),
                 'status_updates'  => $statusUpdates,
+                'reactions'       => $reactions,
             ]);
         } catch (Throwable $e) {
             log_message('error', 'Chat messages failed: {msg}', ['msg' => $e->getMessage()]);
@@ -533,6 +546,8 @@ class Chat extends BaseController
                 if ($recipientId === '') {
                     return $this->jsonResponse(false, null, 'Contact has no channel recipient id.', [], 422);
                 }
+                // Reply from the Page (or its Instagram account) this conversation came in on.
+                $pageApi = (new \App\Libraries\ChannelSender())->pageApiFor($contact);
 
                 $file = $this->request->getFile('file') ?? $this->request->getFile('media');
                 if ($file !== null && $file->isValid()) {
@@ -790,7 +805,7 @@ class Chat extends BaseController
         } catch (Throwable $e) {
             log_message('error', 'Chat send failed: {msg}', ['msg' => $e->getMessage()]);
 
-            return $this->jsonResponse(false, null, $e->getMessage(), [], 500);
+            return $this->jsonResponse(false, null, \App\Libraries\MetaApiErrorMapper::forUser($e, $channel), [], 500);
         }
     }
 
@@ -1238,7 +1253,12 @@ class Chat extends BaseController
                 'email' => (string) ($contact['email'] ?? ''),
                 default => $raw,
             };
-            $parameters[] = ['type' => 'text', 'text' => $text !== '' ? $text : '-'];
+            $parameter = ['type' => 'text', 'text' => $text !== '' ? $text : '-'];
+            // Named templates ({{first_name}}) need the variable name with each value.
+            if (! is_numeric($key)) {
+                $parameter['parameter_name'] = (string) $key;
+            }
+            $parameters[] = $parameter;
         }
 
         return [[

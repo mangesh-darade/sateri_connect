@@ -39,7 +39,7 @@ class MetaEmbeddedSignup
         $appId = trim((string) ($meta['app_id'] ?? ''));
         $configId = trim((string) ($meta['embedded_config_id'] ?? ''));
         $appSecret = trim((string) ($meta['app_secret'] ?? ''));
-        $apiVersion = trim((string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v25.0')) ?: 'v25.0';
+        $apiVersion = trim((string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v26.0')) ?: 'v26.0';
         $source = 'tenant';
         $managed = false;
 
@@ -205,11 +205,19 @@ class MetaEmbeddedSignup
         $effectivePin = $pin;
         if ($effectivePin === null || preg_match('/^\d{6}$/', $effectivePin) !== 1) {
             $stored = (string) ($this->settings->getMetaConfig()['two_step_pin'] ?? '');
-            $effectivePin = preg_match('/^\d{6}$/', $stored) === 1 ? $stored : '000000';
+            $effectivePin = $stored;
+        }
+        $newPin = '';
+        if (preg_match('/^\d{6}$/', $effectivePin) !== 1) {
+            $newPin       = $this->randomPin();
+            $effectivePin = $newPin;
         }
 
         try {
             $register = $this->registerPhoneNumber($phoneNumberId, $accessToken, $effectivePin);
+            if ($newPin !== '' && ! empty($register['success'])) {
+                $this->settings->setMetaConfig(['two_step_pin' => $newPin]);
+            }
         } catch (\Throwable $e) {
             $warnings[] = 'Phone register: ' . $e->getMessage();
             log_message('warning', 'MetaEmbeddedSignup register failed: {msg}', ['msg' => $e->getMessage()]);
@@ -401,7 +409,7 @@ class MetaEmbeddedSignup
         }
 
         $meta       = $this->settings->getMetaConfig();
-        $apiVersion = (string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v25.0') ?: 'v25.0';
+        $apiVersion = (string) ($meta['api_version'] ?? $this->config->graphApiVersion ?? 'v26.0') ?: 'v26.0';
         $base       = rtrim((string) ($meta['graph_base_url'] ?? $this->config->graphBaseUrl), '/');
         $url        = $base . '/' . $apiVersion . '/' . $phoneNumberId . '/register';
 
@@ -465,6 +473,12 @@ class MetaEmbeddedSignup
         }
 
         return $redirectUri;
+    }
+
+    /** Two-step PIN for a number that has none saved yet. Never log it. */
+    protected function randomPin(): string
+    {
+        return str_pad((string) random_int(1, 999999), 6, '0', STR_PAD_LEFT);
     }
 
     /**

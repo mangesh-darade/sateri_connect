@@ -70,18 +70,18 @@ class SafeUtilityTemplates extends BaseCommand
                     'language' => 'en_US',
                     'category' => 'UTILITY',
                     'components' => $components,
-                    'allow_category_change' => true,
                 ]);
                 $data = is_array($response['data'] ?? null) ? $response['data'] : $response;
                 $metaId = (string) ($data['id'] ?? '');
                 $status = strtoupper((string) ($data['status'] ?? 'PENDING')) ?: 'PENDING';
+                $category = \App\Libraries\MetaCloudAPI::createdCategory($response, 'UTILITY');
 
                 $row = [
                     'waba_id' => $wabaId !== '' ? $wabaId : null,
                     'meta_id' => $metaId !== '' ? $metaId : null,
                     'name' => $spec['name'],
                     'language' => 'en_US',
-                    'category' => 'UTILITY',
+                    'category' => $category,
                     'template_type' => 'default',
                     'status' => $status,
                     'body' => $spec['body'],
@@ -89,7 +89,7 @@ class SafeUtilityTemplates extends BaseCommand
                     'raw_payload' => array_merge(is_array($data) ? $data : [], [
                         'name' => $spec['name'],
                         'language' => 'en_US',
-                        'category' => 'UTILITY',
+                        'category' => $category,
                         'components' => $components,
                     ]),
                     'synced_at' => date('Y-m-d H:i:s'),

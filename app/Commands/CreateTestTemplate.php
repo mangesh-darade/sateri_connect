@@ -99,7 +99,6 @@ class CreateTestTemplate extends BaseCommand
             'language'              => $spec['language'],
             'category'              => $spec['category'],
             'components'            => $spec['components'],
-            'allow_category_change' => true,
         ]);
 
         $responseData = is_array($response['data'] ?? null) ? $response['data'] : $response;
@@ -109,17 +108,18 @@ class CreateTestTemplate extends BaseCommand
             $status = 'PENDING';
         }
 
+        $category = \App\Libraries\MetaCloudAPI::createdCategory($response, $spec['category']);
         $storedPayload = is_array($responseData) ? $responseData : [];
         $storedPayload['name']       = $spec['name'];
         $storedPayload['language']   = $spec['language'];
-        $storedPayload['category']   = $spec['category'];
+        $storedPayload['category']   = $category;
         $storedPayload['components'] = $spec['components'];
 
         model(TemplateModel::class)->insert([
             'meta_id'        => $metaId !== '' ? $metaId : null,
             'name'           => $spec['name'],
             'language'       => $spec['language'],
-            'category'       => $spec['category'],
+            'category'       => $category,
             'template_type'  => $spec['template_type'],
             'status'         => $status,
             'header_type'    => $spec['header_type'],

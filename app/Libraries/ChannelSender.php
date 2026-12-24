@@ -36,7 +36,7 @@ class ChannelSender
      *
      * @param array<string, mixed> $contact
      */
-    private function pageApiFor(array $contact): MetaPageMessagingAPI
+    public function pageApiFor(array $contact): MetaPageMessagingAPI
     {
         $default = $this->pageApi();
         if ($this->pageApiGiven) {

@@ -195,6 +195,28 @@
         }).join('') + '</div>';
     }
 
+    function msgPayload(msg) {
+        var p = msg.payload;
+        if (typeof p === 'string') {
+            try { p = JSON.parse(p); } catch (e) { p = null; }
+        }
+        return p || {};
+    }
+
+    function reactionHtml(emoji) {
+        return emoji ? '<span class="msg-reaction" title="Customer reaction">' + escapeHtml(emoji) + '</span>' : '';
+    }
+
+    function applyReactions(reactions) {
+        if (!Array.isArray(reactions)) return;
+        reactions.forEach(function (r) {
+            var $bubble = $('.msg-row[data-id="' + r.id + '"] .msg-bubble');
+            if (!$bubble.length) return;
+            $bubble.find('.msg-reaction').remove();
+            $bubble.toggleClass('has-reaction', !!r.emoji).append(reactionHtml(r.emoji));
+        });
+    }
+
     // Ad / product the customer came from (click-to-WhatsApp referral), shown above their first message.
     function referralCardHtml(msg) {
         var p = msg.payload;
@@ -241,7 +263,18 @@
             var note = mtype === 'unsupported'
                 ? 'This message type isn\'t supported here. Open WhatsApp on the phone to view it.'
                 : (mtype ? mtype.charAt(0).toUpperCase() + mtype.slice(1) + ' message' : 'Message');
+            // Reactions stored earlier as their own row
+            if (mtype === 'reaction') {
+                var oldReaction = (msgPayload(msg).message || {}).reaction || {};
+                if (oldReaction.emoji) note = 'Reacted ' + oldReaction.emoji;
+            }
             body = '<span class="msg-unsupported"><i class="fas fa-info-circle me-1"></i>' + escapeHtml(note) + '</span>';
+        } else if ((msg.message_type || msg.type || '').toLowerCase() === 'location' && /https:\/\/www\.google\.com\/maps\?q=[-0-9.,]+$/.test(String(body).trim())) {
+            var locLines = String(body).trim().split('\n');
+            var mapUrl = locLines.pop();
+            body = '<i class="fas fa-map-marker-alt me-1"></i>' + escapeHtml(locLines.join('\n')).replace(/\n/g, '<br>') +
+                (locLines.length ? '<br>' : '') +
+                '<a href="' + escapeHtml(mapUrl) + '" target="_blank" rel="noopener">Open in Google Maps</a>';
         } else {
             body = escapeHtml(body).replace(/\n/g, '<br>');
         }
@@ -259,13 +292,14 @@
             ? '<button type="button" class="msg-edit" title="Edit or resend" data-text="' + escapeHtml(plain) + '" data-created="' + escapeHtml(msg.created_at || msg.timestamp || '') + '" data-waid="' + escapeHtml(waId.indexOf('import:') === 0 ? '' : waId) + '"><i class="fas fa-pen"></i></button>'
             : '';
         var edited = msg.edited_at ? '<span class="msg-edited">Edited</span>' : '';
+        var reaction = msgPayload(msg).reaction || '';
         return (
             '<div class="msg-row ' + dir + '" data-id="' + escapeHtml(msg.id) + '" data-status="' + escapeHtml(msg.status || '') + '">' +
-            '<div class="msg-bubble">' + editBtn + body +
+            '<div class="msg-bubble' + (reaction ? ' has-reaction' : '') + '">' + editBtn + body +
             '<span class="msg-time" title="' + escapeHtml(fmtInTz(msg.created_at || msg.timestamp, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) + '">' +
             edited + escapeHtml(formatTime(msg.created_at || msg.timestamp)) +
             (dir === 'outbound' ? statusIcon(msg.status) : '') +
-            '</span></div></div>'
+            '</span>' + reactionHtml(reaction) + '</div></div>'
         );
     }
 
@@ -675,7 +709,9 @@
             tag_id: (Chat.extraFilters || {}).tag_id || '',
             attr_key: (Chat.extraFilters || {}).attr_key || '',
             attr_op: (Chat.extraFilters || {}).attr_op || '',
-            attr_value: (Chat.extraFilters || {}).attr_value || ''
+            attr_value: (Chat.extraFilters || {}).attr_value || '',
+            date_from: (Chat.extraFilters || {}).date_from || '',
+            date_to: (Chat.extraFilters || {}).date_to || ''
         }).done(function (res) {
             var list = extractList(res).map(normalizeConversation);
             if (Chat.scopeFilter === 'assigned') {
@@ -880,6 +916,9 @@
             }
             if (payload && payload.status_updates) {
                 applyStatusUpdates(payload.status_updates);
+            }
+            if (payload && payload.reactions) {
+                applyReactions(payload.reactions);
             }
         }).fail(function (xhr) {
             if (!silent) {
@@ -1305,7 +1344,9 @@
                 tag_id: $('#chatFilterTagSelect').val() || '',
                 attr_key: $('#chatFilterAttrKey').val() || '',
                 attr_op: $('#chatFilterAttrOp').val() || '',
-                attr_value: $('#chatFilterAttrValue').val() || ''
+                attr_value: $('#chatFilterAttrValue').val() || '',
+                date_from: $('#chatFilterDateFrom').val() || '',
+                date_to: $('#chatFilterDateTo').val() || ''
             };
             Chat.scopeFilter = Chat.unreadOnly ? 'unread' : (Chat.assigneeFilter === 'unassigned' ? 'unassigned' : (Chat.inboxStatus === 'all' ? 'all' : Chat.inboxStatus));
 

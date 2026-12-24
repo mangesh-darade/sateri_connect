@@ -127,7 +127,6 @@ final class StandardTemplateOnboarding
                 'language'              => self::STANDARD_LANGUAGE,
                 'category'              => self::STANDARD_CATEGORY,
                 'components'            => $components,
-                'allow_category_change' => true,
             ]);
 
             $responseData = is_array($response['data'] ?? null) ? $response['data'] : $response;
@@ -139,7 +138,7 @@ final class StandardTemplateOnboarding
                 'meta_id'        => $metaId !== '' ? $metaId : null,
                 'name'           => self::STANDARD_NAME,
                 'language'       => self::STANDARD_LANGUAGE,
-                'category'       => self::STANDARD_CATEGORY,
+                'category'       => MetaCloudAPI::createdCategory($response, self::STANDARD_CATEGORY),
                 'template_type'  => 'default',
                 'status'         => $status !== '' ? $status : 'PENDING',
                 'body'           => self::STANDARD_BODY,

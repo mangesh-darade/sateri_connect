@@ -119,7 +119,7 @@ check('131050 user stopped marketing is not retried', ! Consent::isRetryableErro
 check('131026 undeliverable is not retried', ! Consent::isRetryableError('(#131026) undeliverable'));
 check('policy block is not retried', ! Consent::isRetryableError(Consent::POLICY_PREFIX . ' no opt-in'));
 check('24h window error is not retried', ! Consent::isRetryableError('Outside the 24-hour customer service window'));
-check('network timeout is retried', Consent::isRetryableError('cURL error 28: timeout'));
+check('network timeout is not retried (message may be delivered)', ! Consent::isRetryableError('cURL error 28: timeout'));
 check('rate limit 130429 is retried', Consent::isRetryableError('x [Meta #130429]'));
 
 // --- Messaging limit tiers ----------------------------------------------

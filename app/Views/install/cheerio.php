@@ -48,7 +48,7 @@
             </div>
             <div class="col-md-4">
                 <label class="form-label">API Version</label>
-                <input type="text" name="meta_api_version" class="form-control" value="<?= esc(old('meta_api_version') ?? 'v21.0') ?>">
+                <input type="text" name="meta_api_version" class="form-control" value="<?= esc(old('meta_api_version') ?? \Config\MetaGraph::current()) ?>">
             </div>
             <div class="col-md-4">
                 <label class="form-label">Verify token</label>

@@ -312,7 +312,6 @@ class Templates extends BaseController
                     'language'              => $row['language'],
                     'category'              => $row['category'],
                     'components'            => $components,
-                    'allow_category_change' => true,
                 ]);
                 $responseData = is_array($response['data'] ?? null) ? $response['data'] : $response;
                 $metaId       = (string) ($responseData['id'] ?? '');
@@ -321,6 +320,7 @@ class Templates extends BaseController
                 $model->update((int) $row['id'], [
                     'waba_id'         => $wabaId !== '' ? $wabaId : null,
                     'meta_id'         => $metaId !== '' ? $metaId : null,
+                    'category'        => \App\Libraries\MetaCloudAPI::createdCategory($response, (string) $row['category']),
                     'status'          => $status !== '' ? $status : 'PENDING',
                     'rejected_reason' => null,
                     'synced_at'       => date('Y-m-d H:i:s'),
@@ -468,17 +468,17 @@ class Templates extends BaseController
                 'language'              => $input['language'],
                 'category'              => $input['category'],
                 'components'            => $components,
-                'allow_category_change' => true,
             ]);
 
             $responseData = is_array($response['data'] ?? null) ? $response['data'] : $response;
             $metaId = (string) ($responseData['id'] ?? '');
             $status = strtoupper((string) ($responseData['status'] ?? $response['status'] ?? 'PENDING'));
+            $category = \App\Libraries\MetaCloudAPI::createdCategory($response, (string) $input['category']);
             $parsed = $this->parseComponents($components);
             $storedPayload = is_array($responseData) ? $responseData : [];
             $storedPayload['name'] = $input['name'];
             $storedPayload['language'] = $input['language'];
-            $storedPayload['category'] = $input['category'];
+            $storedPayload['category'] = $category;
             $storedPayload['components'] = $components;
             $wabaId = trim((string) (service('settingsService')->getMetaConfig()['waba_id'] ?? ''));
 
@@ -497,7 +497,7 @@ class Templates extends BaseController
                 'meta_id'        => $metaId !== '' ? $metaId : null,
                 'name'           => $input['name'],
                 'language'       => $input['language'],
-                'category'       => $input['category'],
+                'category'       => $category,
                 'template_type'  => $input['template_type'],
                 'status'         => $status !== '' ? $status : 'PENDING',
                 'header_type'    => $parsed['header_type'],

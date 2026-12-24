@@ -10,6 +10,7 @@ use App\Models\UserModel;
 use CodeIgniter\Controller;
 use CodeIgniter\HTTP\ResponseInterface;
 use Config\Database;
+use Config\MetaGraph;
 use Throwable;
 
 /**
@@ -374,7 +375,7 @@ class Install extends Controller
                     'access_token'    => (string) $this->request->getPost('meta_access_token'),
                     'phone_number_id' => (string) $this->request->getPost('meta_phone_number_id'),
                     'waba_id'         => (string) $this->request->getPost('meta_waba_id'),
-                    'api_version'     => (string) ($this->request->getPost('meta_api_version') ?: 'v21.0'),
+                    'api_version'     => MetaGraph::usable((string) $this->request->getPost('meta_api_version')),
                     'verify_token'    => (string) (
                         $this->request->getPost('meta_webhook_verify_token') ?: bin2hex(random_bytes(16))
                     ),
