@@ -603,18 +603,18 @@
                 $pbUrl  = 'https://sateritechnologies.com';
             }
             ?>
-            <?php if (function_exists('can') && (can('settings.view') || can('reports.view') || can('users.view'))): ?>
+            <?php if (function_exists('can') && (can('settings.view') || can('reports.view') || can('users.view') || can('ads.accounts') || can('social.accounts') || can('settings.edit') || can('automations.view'))): ?>
             <div class="sidebar-footer-links">
                 <ul class="nav nav-pills nav-sidebar flex-column mb-0" data-grp="settings">
                     <?php
-                    // Settings group at the bottom of the sidebar: Activity Logs and the Social Setup screen.
+                    // Settings group at the bottom of the sidebar: Activity Logs and Connections (Facebook login, ad account, social accounts, Lead Ads, app setup).
                     $footUri       = uri_string();
                     $footChildren  = [];
                     if (function_exists('can') && (can('reports.view') || can('settings.view') || can('users.view'))) {
                         $footChildren[] = ['label' => 'Activity Logs', 'icon' => 'history', 'url' => site_url('activity-logs'), 'active' => str_starts_with($footUri, 'activity-logs')];
                     }
-                    if (function_exists('can') && can('social.accounts')) {
-                        $footChildren[] = ['label' => 'Social Setup', 'icon' => 'settings-2', 'url' => site_url('social/setup'), 'active' => str_starts_with($footUri, 'social/setup')];
+                    if (function_exists('can') && (can('ads.accounts') || can('social.accounts') || can('settings.edit') || can('automations.view'))) {
+                        $footChildren[] = ['label' => 'Connections', 'icon' => 'plug', 'url' => site_url('settings/connections'), 'active' => str_starts_with($footUri, 'settings/connections')];
                     }
                     $footOpen = in_array(true, array_column($footChildren, 'active'), true);
                     ?>

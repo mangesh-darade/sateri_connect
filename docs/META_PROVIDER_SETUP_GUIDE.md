@@ -146,7 +146,7 @@ Use for:
 ### 6.4 API Version
 
 Use recommended Meta Graph version  
-उदा. `v21.0`
+उदा. `v26.0`
 
 ---
 

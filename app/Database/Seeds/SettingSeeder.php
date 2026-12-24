@@ -87,7 +87,7 @@ class SettingSeeder extends Seeder
             ],
             [
                 'key'          => 'meta_api_version',
-                'value'        => 'v25.0',
+                'value'        => 'v26.0',
                 'group'        => 'meta',
                 'is_encrypted' => 0,
             ],

@@ -160,7 +160,7 @@ POST .../v1/whatsapp/template/send
 
 - **Base URL:** `https://graph.facebook.com`  
   (`Config\WhatsApp::$graphBaseUrl`)
-- **Version:** settings `meta_api_version` (default `v21.0`)
+- **Version:** settings `meta_api_version` (default `v25.0`)
 - **Auth header:** `Authorization: Bearer {meta_access_token}`
 - **Settings keys:**
   - `meta_access_token` (encrypted)
@@ -199,7 +199,7 @@ service('whatsApp')->sendText('9198xxxxxxxx', 'Hello');
 Meta driver → `sendMessage`:
 
 ```http
-POST https://graph.facebook.com/v21.0/{PHONE_NUMBER_ID}/messages
+POST https://graph.facebook.com/v25.0/{PHONE_NUMBER_ID}/messages
 Headers:
   Authorization: Bearer EAAG...
   Content-Type: application/json
@@ -350,7 +350,7 @@ Templates → Sync
 ```php
 public string $baseUrl = 'https://newprod.api.cheerio.in/direct-apis';
 public string $graphBaseUrl = 'https://graph.facebook.com';
-public string $graphApiVersion = 'v21.0';
+public string $graphApiVersion = 'v25.0';
 public int $defaultTimeout = 30;
 public int $maxRetries = 3;
 ```
@@ -654,7 +654,7 @@ Encrypted: API key, Cheerio secret, Meta token, Meta app secret.
         │
         └── meta    → MetaCloudAPI.request()
                        headers: Authorization Bearer
-                       URL: …/graph.facebook.com/v21.0/{phone|waba|media}/...
+                       URL: …/graph.facebook.com/v25.0/{phone|waba|media}/...
         │
         ▼
  Provider HTTP response → array → save message / template / media id in OUR DB

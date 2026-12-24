@@ -11,9 +11,11 @@ return array (
       'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
       'name' => 'varchar(150) COLLATE utf8mb4_general_ci NOT NULL',
       'objective' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'messages\'',
+      'builder' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'simple\'',
       'website_url' => 'varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'brief' => 'mediumtext COLLATE utf8mb4_general_ci',
       'audience' => 'text COLLATE utf8mb4_general_ci',
+      'audience_id' => 'int unsigned DEFAULT NULL',
       'special_category' => 'varchar(20) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'daily_budget_minor' => 'bigint unsigned NOT NULL DEFAULT \'0\'',
       'currency' => 'varchar(3) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'INR\'',
@@ -27,7 +29,10 @@ return array (
       'meta_ad_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'source_target_id' => 'int unsigned DEFAULT NULL',
       'created_by' => 'int unsigned DEFAULT NULL',
+      'submitted_by' => 'int unsigned DEFAULT NULL',
+      'submitted_at' => 'datetime DEFAULT NULL',
       'approved_by' => 'int unsigned DEFAULT NULL',
+      'approved_at' => 'datetime DEFAULT NULL',
       'last_error' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
       'updated_at' => 'datetime DEFAULT NULL',
@@ -37,20 +42,54 @@ return array (
       'PRIMARY' => 'PRIMARY KEY (`id`)',
       'idx_ad_campaigns_status' => 'KEY `idx_ad_campaigns_status` (`status`)',
       'idx_ad_campaigns_meta_ad' => 'KEY `idx_ad_campaigns_meta_ad` (`meta_ad_id`)',
+      'idx_ad_campaigns_audience' => 'KEY `idx_ad_campaigns_audience` (`audience_id`)',
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
-  'ad_creatives' => 
+  'ad_audiences' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
+      'name' => 'varchar(150) COLLATE utf8mb4_general_ci NOT NULL',
+      'audience_type' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'saved\'',
+      'special_category' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'spec' => 'mediumtext COLLATE utf8mb4_general_ci',
+      'targeting' => 'mediumtext COLLATE utf8mb4_general_ci',
+      'meta_audience_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'status' => 'varchar(12) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'active\'',
+      'created_by' => 'int unsigned DEFAULT NULL',
+      'updated_by' => 'int unsigned DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_ad_audiences_status' => 'KEY `idx_ad_audiences_status` (`status`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_creatives' =>
   array (
     'columns' => 
     array (
       'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
       'campaign_id' => 'bigint unsigned NOT NULL',
+      'ad_set_id' => 'bigint unsigned DEFAULT NULL',
+      'name' => 'varchar(150) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'ad_format' => 'varchar(12) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'headline' => 'varchar(100) COLLATE utf8mb4_general_ci NOT NULL',
       'primary_text' => 'varchar(500) COLLATE utf8mb4_general_ci NOT NULL',
+      'description' => 'varchar(150) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'link_url' => 'varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'cta' => 'varchar(30) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'WHATSAPP_MESSAGE\'',
       'media_asset_id' => 'int unsigned DEFAULT NULL',
       'post_external_id' => 'varchar(80) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'image_file' => 'varchar(120) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'image_hash' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'meta_creative_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'meta_ad_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
       'is_selected' => 'tinyint(1) NOT NULL DEFAULT \'0\'',
       'ai_generated' => 'tinyint(1) NOT NULL DEFAULT \'0\'',
       'created_at' => 'datetime DEFAULT NULL',
@@ -60,6 +99,153 @@ return array (
     array (
       'PRIMARY' => 'PRIMARY KEY (`id`)',
       'idx_ad_creatives_campaign' => 'KEY `idx_ad_creatives_campaign` (`campaign_id`)',
+      'idx_ad_creatives_ad_set' => 'KEY `idx_ad_creatives_ad_set` (`ad_set_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_sets' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'campaign_id' => 'bigint unsigned NOT NULL',
+      'name' => 'varchar(150) COLLATE utf8mb4_general_ci NOT NULL',
+      'audience_id' => 'int unsigned DEFAULT NULL',
+      'destination' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'website\'',
+      'optimization_goal' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'budget_type' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'daily\'',
+      'daily_budget_minor' => 'bigint unsigned NOT NULL DEFAULT \'0\'',
+      'lifetime_budget_minor' => 'bigint unsigned NOT NULL DEFAULT \'0\'',
+      'bid_strategy' => 'varchar(30) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'LOWEST_COST_WITHOUT_CAP\'',
+      'bid_amount_minor' => 'bigint unsigned DEFAULT NULL',
+      'starts_at' => 'datetime DEFAULT NULL',
+      'ends_at' => 'datetime DEFAULT NULL',
+      'placements' => 'text COLLATE utf8mb4_general_ci',
+      'promoted' => 'text COLLATE utf8mb4_general_ci',
+      'sort_order' => 'smallint unsigned NOT NULL DEFAULT \'0\'',
+      'meta_adset_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'last_error' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_ad_sets_campaign' => 'KEY `idx_ad_sets_campaign` (`campaign_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_campaign_history' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'campaign_id' => 'bigint unsigned NOT NULL',
+      'event' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL',
+      'user_id' => 'int unsigned DEFAULT NULL',
+      'note' => 'varchar(500) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'data' => 'text COLLATE utf8mb4_general_ci',
+      'created_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_ad_campaign_history_campaign' => 'KEY `idx_ad_campaign_history_campaign` (`campaign_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_rules' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
+      'name' => 'varchar(120) COLLATE utf8mb4_general_ci NOT NULL',
+      'metric' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL',
+      'operator' => 'varchar(2) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'gt\'',
+      'threshold' => 'decimal(12,2) NOT NULL DEFAULT \'0.00\'',
+      'period_days' => 'tinyint unsigned NOT NULL DEFAULT \'7\'',
+      'meta_campaign_id' => 'varchar(40) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'status' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'active\'',
+      'last_checked_at' => 'datetime DEFAULT NULL',
+      'last_triggered_at' => 'datetime DEFAULT NULL',
+      'created_by' => 'int unsigned DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'idx_ad_rules_status' => 'KEY `idx_ad_rules_status` (`status`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_rule_hits' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'rule_id' => 'int unsigned NOT NULL',
+      'meta_campaign_id' => 'varchar(40) COLLATE utf8mb4_general_ci NOT NULL',
+      'hit_date' => 'date NOT NULL',
+      'value' => 'decimal(14,2) DEFAULT NULL',
+      'message' => 'varchar(255) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'uniq_ad_rule_hits_day' => 'UNIQUE KEY `uniq_ad_rule_hits_day` (`rule_id`,`meta_campaign_id`,`hit_date`)',
+      'idx_ad_rule_hits_date' => 'KEY `idx_ad_rule_hits_date` (`hit_date`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'geo_areas' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
+      'country_code' => 'char(2) COLLATE utf8mb4_general_ci NOT NULL',
+      'level' => 'varchar(10) COLLATE utf8mb4_general_ci NOT NULL',
+      'code' => 'int unsigned NOT NULL',
+      'parent_id' => 'int unsigned DEFAULT NULL',
+      'name' => 'varchar(120) COLLATE utf8mb4_general_ci NOT NULL',
+      'created_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'uniq_geo_areas_code' => 'UNIQUE KEY `uniq_geo_areas_code` (`country_code`,`level`,`code`)',
+      'idx_geo_areas_parent' => 'KEY `idx_geo_areas_parent` (`country_code`,`level`,`parent_id`)',
+    ),
+    'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
+  ),
+  'ad_leads' =>
+  array (
+    'columns' =>
+    array (
+      'id' => 'bigint unsigned NOT NULL AUTO_INCREMENT',
+      'leadgen_id' => 'varchar(40) COLLATE utf8mb4_general_ci NOT NULL',
+      'form_id' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'form_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'meta_ad_id' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'meta_campaign_id' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'campaign_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'ad_name' => 'varchar(191) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'page_id' => 'varchar(64) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'platform' => 'varchar(12) COLLATE utf8mb4_general_ci DEFAULT NULL',
+      'campaign_id' => 'bigint unsigned DEFAULT NULL',
+      'contact_id' => 'int unsigned DEFAULT NULL',
+      'is_new_contact' => 'tinyint(1) NOT NULL DEFAULT \'0\'',
+      'created_at' => 'datetime DEFAULT NULL',
+      'updated_at' => 'datetime DEFAULT NULL',
+    ),
+    'indexes' =>
+    array (
+      'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'uniq_ad_leads_leadgen' => 'UNIQUE KEY `uniq_ad_leads_leadgen` (`leadgen_id`)',
+      'idx_ad_leads_campaign' => 'KEY `idx_ad_leads_campaign` (`campaign_id`)',
+      'idx_ad_leads_created' => 'KEY `idx_ad_leads_created` (`created_at`)',
+      'idx_ad_leads_contact' => 'KEY `idx_ad_leads_contact` (`contact_id`)',
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
@@ -388,6 +574,7 @@ return array (
     array (
       'id' => 'int unsigned NOT NULL AUTO_INCREMENT',
       'name' => 'varchar(191) COLLATE utf8mb4_general_ci NOT NULL',
+      'channel' => 'varchar(20) COLLATE utf8mb4_general_ci NOT NULL DEFAULT \'whatsapp\'',
       'trigger_type' => 'varchar(100) COLLATE utf8mb4_general_ci NOT NULL',
       'trigger_config' => 'longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin',
       'flow_graph' => 'longtext COLLATE utf8mb4_general_ci',
@@ -404,6 +591,7 @@ return array (
       'is_active' => 'KEY `is_active` (`is_active`)',
       'priority' => 'KEY `priority` (`priority`)',
       'created_by' => 'KEY `created_by` (`created_by`)',
+      'channel' => 'KEY `channel` (`channel`)',
     ),
     'options' => 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci',
   ),
@@ -1338,11 +1526,13 @@ return array (
       'form_id' => 'int unsigned NOT NULL',
       'contact_id' => 'int unsigned DEFAULT NULL',
       'payload' => 'text COLLATE utf8mb4_general_ci',
+      'slot_at' => 'datetime DEFAULT NULL',
       'created_at' => 'datetime DEFAULT NULL',
     ),
     'indexes' => 
     array (
       'PRIMARY' => 'PRIMARY KEY (`id`)',
+      'form_slot' => 'UNIQUE KEY `form_slot` (`form_id`,`slot_at`)',
       'form_id' => 'KEY `form_id` (`form_id`)',
       'contact_id' => 'KEY `contact_id` (`contact_id`)',
     ),

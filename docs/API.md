@@ -554,6 +554,35 @@ curl -s "$BASE/reports/stats?from=2026-08-01&to=2026-08-31" \
 
 ---
 
+## Ads
+
+All paths start with `/api/v1`. A scoped API key needs the permission shown.
+
+| Method | Path | Permission | Purpose |
+|--------|------|------------|---------|
+| `GET` | `/ads` | `ads.view` | List campaigns |
+| `POST` | `/ads` | `ads.create` | Create a campaign draft from a brief |
+| `GET` | `/ads/{id}` | `ads.view` | Campaign detail |
+| `GET` | `/ads/{id}/summary` | `ads.view` | Spend and results |
+| `GET` | `/ads/{id}/history` | `ads.view` | Approval and budget history |
+| `POST` | `/ads/builder` | `ads.create` | Save a campaign builder draft |
+| `POST` | `/ads/{id}/duplicate` | `ads.create` | Copy a campaign |
+| `POST` | `/ads/{id}/submit` | `ads.create` | Send for approval |
+| `POST` | `/ads/{id}/launch` | `ads.activate` | Launch |
+| `POST` | `/ads/{id}/pause` | `ads.activate` | Pause |
+| `POST` | `/ads/{id}/end` | `ads.activate` | End |
+| `GET` | `/ads/audiences`, `/ads/audiences/{id}` | `ads.view` | Saved audiences |
+| `POST` | `/ads/audiences` | `ads.audiences` | Create or change an audience |
+| `POST` | `/ads/audiences/{id}/archive` | `ads.audiences` | Archive or restore |
+| `GET` | `/ads/targeting` | `ads.audiences` | Meta targeting search |
+| `GET` | `/ads/areas` | `ads.view` | State / district / tahsil list |
+| `GET` | `/ads/posts`, `/ads/lead-forms` | `ads.create` | Page posts and instant forms |
+| `GET` | `/ads/report`, `/ads/lead-cost` | `ads.view` | Reports |
+| `GET` | `/ads/rules` | `ads.view` | Alert rules |
+| `POST` | `/ads/rules`, `/ads/rules/{id}/toggle`, `/ads/rules/{id}/delete` | `ads.rules` | Manage alert rules |
+
+---
+
 ## Postman / other system checklist
 
 1. Environment variable `BASE` = `https://{THAT_CLIENT_SUBDOMAIN}.elintpos.in/api` (different per customer)

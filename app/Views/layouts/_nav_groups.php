@@ -185,7 +185,6 @@ $socialItems = [[
         ['label' => 'Calendar', 'icon' => 'calendar', 'url' => site_url('social'), 'match' => ['=social'], 'perm' => 'social.view'],
         ['label' => 'AI Content Planner', 'icon' => 'wand-sparkles', 'url' => site_url('social/planner'), 'match' => ['social/planner'], 'perm' => 'social.view'],
         ['label' => 'Media Library', 'icon' => 'folder-open', 'url' => site_url('social/library'), 'match' => ['social/library'], 'perm' => 'social.view'],
-        ['label' => 'Accounts', 'icon' => 'share-2', 'url' => site_url('social/accounts'), 'match' => ['social/accounts'], 'perm' => 'social.accounts'],
     ],
 ]];
 $navGroups[] = ['title' => 'Social', 'items' => $socialItems];
@@ -196,10 +195,15 @@ if (function_exists('can') && can('ads.view')) {
         'label'    => 'Ads',
         'icon'     => 'megaphone',
         'url'      => site_url('ads'),
-        'match'    => ['=ads', 'ads/new', 'ads/settings'],
+        'match'    => ['=ads', 'ads/new', 'ads/settings', 'ads/audiences', 'ads/lead-cost', 'ads/builder', 'ads/reports', 'ads/rules', 'ads/tracking'],
         'children' => [
             ['label' => 'Campaigns', 'icon' => 'list', 'url' => site_url('ads'), 'match' => ['=ads'], 'perm' => 'ads.view'],
             ['label' => 'New campaign', 'icon' => 'wand-sparkles', 'url' => site_url('ads/new'), 'match' => ['ads/new'], 'perm' => 'ads.create'],
+            ['label' => 'Audiences', 'icon' => 'users-round', 'url' => site_url('ads/audiences'), 'match' => ['ads/audiences'], 'perm' => 'ads.view'],
+            ['label' => 'Lead cost', 'icon' => 'chart-line', 'url' => site_url('ads/lead-cost'), 'match' => ['ads/lead-cost'], 'perm' => 'ads.view'],
+            ['label' => 'Reports', 'icon' => 'chart-column', 'url' => site_url('ads/reports'), 'match' => ['ads/reports'], 'perm' => 'ads.view'],
+            ['label' => 'Rules', 'icon' => 'bell-ring', 'url' => site_url('ads/rules'), 'match' => ['ads/rules'], 'perm' => 'ads.view'],
+            ['label' => 'Tracking', 'icon' => 'activity', 'url' => site_url('ads/tracking'), 'match' => ['ads/tracking'], 'perm' => 'ads.accounts'],
             ['label' => 'Ad settings', 'icon' => 'settings-2', 'url' => site_url('ads/settings'), 'match' => ['ads/settings'], 'perm' => 'ads.accounts'],
         ],
     ]]];

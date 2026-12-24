@@ -3,6 +3,7 @@
 namespace App\Libraries;
 
 use App\Models\SettingModel;
+use Config\MetaGraph;
 use Config\WhatsApp as WhatsAppConfig;
 use RuntimeException;
 
@@ -399,7 +400,7 @@ class SettingsService
             'lead_config_id'          => (string) $this->get('meta_lead_config_id', ''),
             'business_id'             => (string) $this->get('meta_business_id', ''),
             'two_step_pin'            => (string) $this->get('meta_two_step_pin', ''),
-            'api_version'             => (string) $this->get('meta_api_version', $waConfig->graphApiVersion ?: 'v21.0'),
+            'api_version'             => MetaGraph::usable((string) $this->get('meta_api_version', $waConfig->graphApiVersion)),
             'graph_base_url'          => (string) ($waConfig->graphBaseUrl ?: 'https://graph.facebook.com'),
             'page_id'                 => (string) $this->get('meta_page_id', ''),
             'page_access_token'       => (string) $this->get('meta_page_access_token', ''),

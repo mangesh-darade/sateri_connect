@@ -25,6 +25,10 @@ which php
 | `php spark queue:retry` | Re-queue failed jobs within retry policy | Every minute or every 5 min |
 | `php spark templates:sync` | Refresh Cheerio message templates | Daily |
 | `php spark logs:cleanup` | Purge old activity/webhook/rate-limit rows | Daily |
+| `php spark capi:send` | Send queued Lead / Purchase events of ad chats to Meta | Every 5 minutes |
+| `php spark ads:sync` | Ad campaign status, daily spend and chats from Meta; rejected-ad and spend-limit alerts | Every 30 minutes |
+| `php spark ads:insights-sync` | Daily spend, clicks and leads per ad (reports, ad rules) | Every 6 hours |
+| `php spark ads:rules` | Check Ads > Rules alerts and notify (never changes an ad) | Every hour |
 
 Optional argument for cleanup: `php spark logs:cleanup 30` (retain 30 days).
 
@@ -43,6 +47,15 @@ crontab -e
 * * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark campaigns:process >> writable/logs/cron-campaigns.log 2>&1
 * * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark automations:process >> writable/logs/cron-automations.log 2>&1
 * * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark queue:retry >> writable/logs/cron-retry.log 2>&1
+```
+
+### Ads jobs (only when Ads is used)
+
+```cron
+*/5 * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark capi:send >> writable/logs/cron-capi.log 2>&1
+*/30 * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark ads:sync >> writable/logs/cron-ads.log 2>&1
+15 */6 * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark ads:insights-sync >> writable/logs/cron-ads-insights.log 2>&1
+40 * * * * cd /Applications/XAMPP/xamppfiles/htdocs/sateri_connect && /Applications/XAMPP/xamppfiles/bin/php spark ads:rules >> writable/logs/cron-ads-rules.log 2>&1
 ```
 
 ### Daily jobs (03:15 server time)

@@ -247,7 +247,7 @@ Use the **same** string later in External webhook settings.
 ### API version
 
 ```
-v21.0
+v26.0
 ```
 
 ### Important
@@ -283,7 +283,7 @@ v21.0
 ![Settings External API](images/04-settings-meta.png)
 
 3. Paste all values.  
-4. Set API Version to `v21.0`.  
+4. Set API Version to `v26.0`.  
 5. Click **Save Settings**.
 
 If a field shows dots (`����`), leave it empty to keep the old value.  
@@ -6230,7 +6230,7 @@ Chooses the WhatsApp provider for the client and stores its credentials. Only on
 - **Meta app (for Embedded Signup)** (hidden when the platform Tech Provider is configured for the client):
 - Meta App ID, Embedded Signup Config ID, App Secret (masked, used as webhook secret), Two-step PIN (6 digits, masked).
 - Link "Open Meta Apps".
-- **Manual credentials (optional)**: Permanent Access Token (masked), Phone Number ID, WABA ID, Graph API Version (default `v21.0`), Webhook Verify Token (masked), Graph Base URL (read-only).
+- **Manual credentials (optional)**: Permanent Access Token (masked), Phone Number ID, WABA ID, Graph API Version (default `v25.0`), Webhook Verify Token (masked), Graph Base URL (read-only).
 - **Team Inbox channels (Instagram / Messenger)**: Lead Login Config ID (numeric), Facebook Page ID, Instagram Account ID (optional), Page Access Token (masked), switch **Enable Instagram Inbox**, switch **Enable Messenger Inbox**, **Test Page Messaging** button (`btnTestPageMessaging`).
 - **Test connection** button for Meta (`btnTestMeta`).
 - The Facebook Lead Ads note: the same Page token receives Lead Ads for workflows.
@@ -6268,7 +6268,7 @@ Chooses the WhatsApp provider for the client and stores its credentials. Only on
 - Two-step PIN: must be exactly 6 digits, else "Meta two-step PIN must be exactly 6 digits."
 - Lead Login Config ID: empty or 5 to 32 digits, else "Lead Login Config ID must be the numeric Facebook configuration ID."
 - Lead Login Config changes are logged: action `update`, module `settings`, "Updated Facebook lead login configuration".
-- Graph API Version defaults to `v21.0` when empty.
+- An empty Graph API Version is saved as the current one (`v26.0`, `Config\MetaGraph`); a saved version older than `v22.0` is not used.
 - Inbox channel switches save as `1` or `0`.
 - Provider credentials are read from settings, never from `.env` or client input.
 - Embedded Signup needs an auth code from Meta. Without one: "Missing Embedded Signup auth code." (HTTP 422). Meta errors are mapped to a readable message (HTTP 502).
@@ -7155,6 +7155,8 @@ Background jobs keep messages, campaigns, automations, reports and cleanup runni
 | `php spark webhooks:deliver` | Sends queued outgoing webhook calls. | Every 10 minutes |
 | `php spark whatsapp:quality-check` | Refreshes each client's WhatsApp quality rating and messaging limit; alerts on changes. | Every 30 minutes |
 | `php spark ads:sync` | Syncs live ad campaign status and daily spend and chats from Meta; alerts on rejected ads and spend near the limit (test-mode campaigns skipped). | Every 30 minutes |
+| `php spark ads:insights-sync` | Stores daily spend, clicks and leads per ad from Meta Insights (Lead cost report, ad rules). | Every 6 hours |
+| `php spark ads:rules` | Checks the alert rules of Ads > Rules against the numbers stored by `ads:insights-sync` and sends the alerts. Never changes an ad. Without this cron no rule alert is sent. | Every hour |
 | `php spark templates:sync` | Refreshes message templates from the active provider. | Daily |
 | `php spark logs:cleanup [days]` | Deletes old activity, webhook and rate-limit rows. Default 30 days. | Daily (CRON_SETUP: 03:20) |
 | `php spark files:cleanup [-days n] [-tenant key]` | Deletes old API-uploaded files that nothing uses. Default 90 days. | Daily |

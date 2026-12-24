@@ -95,6 +95,10 @@ class PermissionSeeder extends Seeder
             ['name' => 'Create Ads', 'slug' => 'ads.create', 'module' => 'ads', 'description' => 'Create and edit ad campaign drafts with AI'],
             ['name' => 'Launch Ads', 'slug' => 'ads.activate', 'module' => 'ads', 'description' => 'Launch, pause and end ad campaigns (spends real money)'],
             ['name' => 'Manage Ad Settings', 'slug' => 'ads.accounts', 'module' => 'ads', 'description' => 'Connect ad accounts and set the maximum daily ad budget'],
+            ['name' => 'Manage Ad Audiences', 'slug' => 'ads.audiences', 'module' => 'ads', 'description' => 'Create, edit and archive saved ad audiences'],
+            ['name' => 'Approve Ads', 'slug' => 'ads.approve', 'module' => 'ads', 'description' => 'Approve or reject ad campaigns sent for approval'],
+            ['name' => 'Manage Ad Rules', 'slug' => 'ads.rules', 'module' => 'ads', 'description' => 'Create, pause and delete ad alert rules'],
+            ['name' => 'Export Ad Reports', 'slug' => 'ads.export', 'module' => 'ads', 'description' => 'Download ad reports as CSV, Excel or PDF'],
         ];
 
         $rows = [];

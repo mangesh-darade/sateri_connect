@@ -26,6 +26,30 @@ final class PermissionDefaults
             'description' => 'Use the AI Copilot assistant',
             'roles'       => ['admin', 'manager'],
         ],
+        'ads.audiences' => [
+            'name'        => 'Manage Ad Audiences',
+            'module'      => 'ads',
+            'description' => 'Create, edit and archive saved ad audiences',
+            'roles'       => ['admin', 'manager'],
+        ],
+        'ads.approve' => [
+            'name'        => 'Approve Ads',
+            'module'      => 'ads',
+            'description' => 'Approve or reject ad campaigns sent for approval',
+            'roles'       => ['admin'],
+        ],
+        'ads.rules' => [
+            'name'        => 'Manage Ad Rules',
+            'module'      => 'ads',
+            'description' => 'Create, pause and delete ad alert rules',
+            'roles'       => ['admin', 'manager'],
+        ],
+        'ads.export' => [
+            'name'        => 'Export Ad Reports',
+            'module'      => 'ads',
+            'description' => 'Download ad reports as CSV, Excel or PDF',
+            'roles'       => ['admin', 'manager'],
+        ],
     ];
 
     public static function ensure(): void

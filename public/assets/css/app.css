@@ -2547,6 +2547,42 @@ body.layout-fixed .main-sidebar > .sidebar {
     background: var(--wa-bubble-in);
     border-top-left-radius: 0;
 }
+.msg-bubble.has-reaction { margin-bottom: 14px; }
+
+/* Settings > Connections */
+.fb-login-use {
+    display: flex;
+    align-items: flex-start;
+    gap: .6rem;
+    height: 100%;
+    padding: .6rem .75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: inherit;
+    text-decoration: none;
+}
+.fb-login-use:hover,
+.fb-login-use:focus-visible { background: var(--wa-mist); color: inherit; }
+.fb-login-use > i { margin-top: .2rem; color: var(--wa-teal); width: 1rem; text-align: center; }
+.fb-login-use-title { display: block; font-weight: 600; font-size: .875rem; }
+.fb-login-use-value { display: block; font-size: .8125rem; color: var(--text-muted); }
+.fb-login-use-value.is-set { color: var(--wa-teal); }
+.fb-login-wrap { max-width: 760px; }
+.conn-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
+.fb-login-perm { display: flex; align-items: flex-start; gap: .6rem; padding: .5rem 0; }
+.fb-login-perm + .fb-login-perm { border-top: 1px solid var(--border); }
+.fb-login-perm > i { margin-top: .2rem; }
+.msg-reaction {
+    position: absolute;
+    left: .5rem;
+    bottom: -14px;
+    padding: 0 .35rem;
+    border-radius: 999px;
+    background: var(--wa-bubble-in);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+    font-size: .95rem;
+    line-height: 1.4;
+}
 .msg-time {
     display: block;
     text-align: right;
@@ -5723,3 +5759,19 @@ table.dataTable th.dt-check, table.dataTable td.dt-check, #customerGroupsTable t
 .gsearch-item:hover { background: rgba(0, 0, 0, .05); }
 .gsearch-item small { color: #6c757d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gsearch-empty { padding: .75rem; color: #6c757d; font-size: .85rem; }
+
+/* Ads campaign builder: tree, preview */
+.ads-side { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; }
+@media (max-width: 1199.98px) { .ads-side { position: static; max-height: none; } }
+.ads-node { display: flex; align-items: center; gap: .5rem; width: 100%; border: 0; background: none; text-align: left; padding: .4rem .5rem; border-radius: var(--radius-sm); min-width: 0; }
+.ads-node.active { background: var(--brand-50); color: var(--brand-800); font-weight: 600; }
+.ads-node-set { padding-left: 1.25rem; }
+.ads-node-ad { padding-left: 2.25rem; }
+.ads-phone { max-width: 290px; margin: 0 auto; border: 6px solid #16181b; border-radius: 22px; overflow: hidden; background: #fff; }
+.ads-media { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--brand-100); color: var(--brand-800); overflow: hidden; }
+.ads-media img { width: 100%; height: 100%; object-fit: cover; }
+.ads-phone-tall .ads-media { aspect-ratio: 9 / 16; }
+.ads-phone .min-w-0 { min-width: 0; }
+.ads-story { position: relative; }
+.ads-story-text { position: absolute; left: 0; right: 0; bottom: 0; padding: .75rem; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
+.ads-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }

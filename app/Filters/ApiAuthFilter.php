@@ -49,6 +49,15 @@ class ApiAuthFilter implements FilterInterface
         \App\Models\ApiRequestLogModel::$capture = false; // a flag left over from an earlier request must not leak into this one
         \App\Models\ApiRequestLogModel::$changes = [];
 
+        // The router decodes the path once more and trims spaces, so it could run another endpoint than the one
+        // the permission checks below see (l%2561unch, launch%20). Such a path is refused.
+        $path = (string) $request->getUri()->getPath();
+        if (preg_match('/%[0-9A-Fa-f]{2}/', $path) === 1 || trim($path, '/') !== trim($path, "/ \t\r\n\0\x0B")) {
+            return service('response')
+                ->setStatusCode(400)
+                ->setJSON(['status' => 'error', 'success' => false, 'message' => 'Invalid characters in the URL.']);
+        }
+
         if (str_ends_with((string) $request->getUri()->getPath(), 'api/v1/mcp')) {
             // URL-based MCP clients follow this hint to OAuth when they get a 401 (removed again on success in after()).
             service('response')->setHeader('WWW-Authenticate', 'Bearer resource_metadata="' . site_url('.well-known/oauth-protected-resource') . '"');
@@ -194,8 +203,8 @@ class ApiAuthFilter implements FilterInterface
 
             $requiredAbility = $this->resolveRequiredAbility($request);
             $scoped          = ! in_array('*', $abilities, true);
-            if ($scoped && $requiredAbility === '' && $this->isV1Path($request) && ! $this->isAbilityExempt($request)) {
-                // Deny by default: a scoped key may only reach endpoints that map to an ability.
+            if ($scoped && $requiredAbility === '' && ! $this->isAbilityExempt($request)) {
+                // Deny by default: a scoped key may only reach endpoints that map to an ability (legacy /api too).
                 return service('response')
                     ->setStatusCode(403)
                     ->setJSON([
@@ -525,7 +534,11 @@ class ApiAuthFilter implements FilterInterface
     /** Endpoints any valid key may call regardless of scope. */
     protected function isAbilityExempt(RequestInterface $request): bool
     {
-        return str_ends_with(rtrim((string) $request->getUri()->getPath(), '/'), '/health');
+        $uri = rtrim((string) $request->getUri()->getPath(), '/');
+
+        // The MCP endpoint itself does no work: each tool call is forwarded to its /api/v1 endpoint with the
+        // same key, and the scope and role checks run there.
+        return str_ends_with($uri, '/health') || str_ends_with($uri, 'api/v1/mcp') || str_ends_with($uri, 'api/auth/me');
     }
 
     protected function forbidden(string $slug): ResponseInterface
@@ -549,7 +562,8 @@ class ApiAuthFilter implements FilterInterface
             return null;
         }
 
-        $uri    = (string) $request->getUri()->getPath();
+        // Routes also match with a trailing slash, so it is cut before any path check
+        $uri    = rtrim((string) $request->getUri()->getPath(), '/');
         $method = strtoupper($request->getMethod());
         $read   = in_array($method, ['GET', 'HEAD'], true);
 
@@ -593,10 +607,21 @@ class ApiAuthFilter implements FilterInterface
         }
         if (str_contains($uri, '/ads')) {
             if ($read) {
-                return 'ads.view';
+                if (str_ends_with($uri, '/ads/targeting')) {
+                    return 'ads.audiences';
+                }
+
+                return preg_match('#/ads/(lead-forms|posts)$#', $uri) === 1 ? 'ads.create' : 'ads.view';
+            }
+            if (str_contains($uri, '/ads/audiences')) {
+                return 'ads.audiences';
+            }
+            if (str_contains($uri, '/ads/rules')) {
+                return 'ads.rules';
             }
 
-            return preg_match('#/ads$#', $uri) === 1 ? 'ads.create' : 'ads.activate';
+            // Making and changing drafts needs ads.create; launch, pause and end need ads.activate
+            return preg_match('#/ads(/builder|/\d+/(duplicate|submit))?$#', $uri) === 1 ? 'ads.create' : 'ads.activate';
         }
         if (str_contains($uri, '/campaigns')) {
             if ($read) {
@@ -663,7 +688,8 @@ class ApiAuthFilter implements FilterInterface
      */
     protected function resolveRequiredAbility(RequestInterface $request): string
     {
-        $uri    = (string) $request->getUri()->getPath();
+        // Routes also match with a trailing slash, so it is cut before any path check
+        $uri    = rtrim((string) $request->getUri()->getPath(), '/');
         $method = strtoupper($request->getMethod());
 
         if (str_contains($uri, '/team/')) {
@@ -679,11 +705,15 @@ class ApiAuthFilter implements FilterInterface
 
             return str_ends_with($uri, '/reply') ? 'messages:send' : 'inbox:manage'; // assign, status, note, read
         }
-        if (str_contains($uri, 'contacts') && $method === 'POST') {
+        if (str_contains($uri, 'contacts') && in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
             return 'contacts:write';
         }
         if (str_contains($uri, 'contacts') && $method === 'GET') {
             return 'contacts:read';
+        }
+        // Legacy /api routes that send a message
+        if (preg_match('#api/(messages/(text|template)|whatsapp/templates/\d+/send-test)$#', $uri) === 1 && $method === 'POST') {
+            return 'messages:send';
         }
         if (str_contains($uri, 'messages/send') && $method === 'POST') {
             return 'messages:send';
