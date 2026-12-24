@@ -283,11 +283,18 @@ class SmartForms extends BaseController
             ->orderBy('id', 'DESC')
             ->findAll(20);
 
+        $bookings = model(SmartFormResponseModel::class)
+            ->where('form_id', $id)
+            ->where('slot_at >=', date('Y-m-d 00:00:00'))
+            ->orderBy('slot_at', 'ASC')
+            ->findAll(200);
+
         return $this->render('smart_forms/form', [
             'pageTitle' => 'Edit form',
             'form'      => $form,
             'fields'    => model(SmartFormModel::class)->fieldsOf($form),
             'responses' => $responses,
+            'bookings'  => $bookings,
         ]);
     }
 
@@ -318,6 +325,25 @@ class SmartForms extends BaseController
         $this->logActivity('delete', 'smart_forms', 'Smart form deleted', ['form_id' => $id]);
 
         return redirect()->to('/smart-forms')->with('success', 'Form deleted.');
+    }
+
+    public function cancelBooking(int $id, int $responseId): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('contacts.edit')) {
+            return $denied;
+        }
+
+        $form = model(SmartFormModel::class)->find($id);
+        if (! is_array($form)) {
+            return redirect()->to('/smart-forms')->with('error', 'Form not found.');
+        }
+
+        $result = (new SmartFormService())->cancelBooking($form, $responseId);
+        if ($result['ok']) {
+            $this->logActivity('update', 'smart_forms', 'Smart form booking cancelled', ['form_id' => $id, 'response_id' => $responseId]);
+        }
+
+        return redirect()->to('/smart-forms/' . $id . '/edit')->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function showPublic(string $slug): string
@@ -396,6 +422,7 @@ class SmartForms extends BaseController
         $options = (array) $this->request->getPost('field_options');
         $placeholders = (array) $this->request->getPost('field_placeholder');
         $widths = (array) $this->request->getPost('field_width');
+        $days = (array) $this->request->getPost('field_days');
         $fields = [];
         foreach ($labels as $i => $label) {
             $fields[] = [
@@ -406,6 +433,7 @@ class SmartForms extends BaseController
                 'options'  => $options[$i] ?? '',
                 'placeholder' => $placeholders[$i] ?? '',
                 'width'    => $widths[$i] ?? '',
+                'days'     => $days[$i] ?? [],
             ];
         }
 
@@ -438,6 +466,7 @@ class SmartForms extends BaseController
             'title'  => (string) ($form['name'] ?? 'Form'),
             'form'   => $form,
             'fields' => is_array($form) ? model(SmartFormModel::class)->fieldsOf($form) : [],
+            'taken'  => is_array($form) ? (new SmartFormService())->takenSlots((int) $form['id']) : [],
             'notice'    => $notice,
             'done'      => $done,
             'tenant'     => strtolower(trim((string) ($this->request->getGet('t') ?: $this->request->getPost('t')))),

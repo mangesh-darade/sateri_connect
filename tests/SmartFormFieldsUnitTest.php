@@ -60,6 +60,25 @@ check('bad colour is dropped', SmartFormService::normalizeSettings(['color' => '
 
 check('custom css cannot close its style tag', ! str_contains(SmartFormService::normalizeSettings(['css' => 'a{}</style><script>'])['css'], '<'));
 
+$slot = SmartFormService::normalizeFields([
+    ['label' => 'When', 'type' => 'slot', 'options' => ['2:00 PM', '10:00', 'later', '25:00']],
+    ['label' => 'Also', 'type' => 'slot'],
+])[1];
+check('slot times are cleaned and sorted', array_column($slot['options'], 'key') === ['10:00', '14:00'] && $slot['days'] === [1, 2, 3, 4, 5]);
+check('a form has one calendar', count(array_keys(array_column(SmartFormService::normalizeFields([['type' => 'slot'], ['type' => 'slot', 'label' => 'B']]), 'type'), 'slot', true)) === 1);
+
+$now  = new DateTimeImmutable('2026-12-22 09:00', new DateTimeZone('Asia/Kolkata'));
+$pick = static function (string $value, string $zone = '') use ($slot, $now): string {
+    try {
+        return SmartFormService::slotText($slot, $value, $zone, 'Asia/Kolkata', $now);
+    } catch (RuntimeException $e) {
+        return '';
+    }
+};
+check('open slot is accepted', $pick('2026-12-23 10:00') === 'December 23, 2026 at 10:00 AM (IST)');
+check('visitor timezone is added', str_ends_with($pick('2026-12-23 10:00', 'Asia/Dubai'), 'visitor time Dec 23, 08:30 AM Asia/Dubai'));
+check('today, weekend, unknown time, far date and junk are refused', $pick('2026-12-22 10:00') . $pick('2026-12-26 10:00') . $pick('2026-12-23 11:00') . $pick('2027-06-01 10:00') . $pick('2026-12-32 10:00') . $pick('tomorrow') === '');
+
 check('system contact keys are not writable by a form', SmartFormService::normalizeFields([['label' => 'Source', 'type' => 'text']])[1]['key'] === 'form_source');
 
 $saved = ['name' => '919999999999', 'mobile' => '919999999999', 'email' => 'old@x.in', 'custom_fields' => '{"city":"Pune"}'];

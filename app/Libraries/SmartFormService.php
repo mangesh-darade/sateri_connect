@@ -7,6 +7,8 @@ namespace App\Libraries;
 use App\Models\ContactModel;
 use App\Models\SmartFormModel;
 use App\Models\SmartFormResponseModel;
+use DateTimeImmutable;
+use DateTimeZone;
 use RuntimeException;
 
 /**
@@ -14,7 +16,10 @@ use RuntimeException;
  */
 class SmartFormService
 {
-    public const DESIGNS = ['classic' => 'Classic', 'minimal' => 'Minimal', 'dark' => 'Dark', 'gradient' => 'Gradient'];
+    /** Upcoming booked times one mobile number may hold on one form. */
+    public const MAX_OPEN_BOOKINGS = 3;
+
+    public const DESIGNS = ['classic' => 'Classic', 'minimal' => 'Minimal', 'dark' => 'Dark', 'gradient' => 'Gradient', 'booking' => 'Booking (icons)'];
 
     /**
      * Contact custom fields the app fills itself. A public visitor must not write them.
@@ -100,13 +105,18 @@ class SmartFormService
         $out     = [];
         $seen    = [];
         $hasMobile = false;
+        $hasSlot   = false;
 
         foreach ($rows as $row) {
             if (! is_array($row)) {
                 continue;
             }
             $type = strtolower(trim((string) ($row['type'] ?? 'text')));
-            if (! in_array($type, ['name', 'mobile', 'email', 'text', 'select', 'textarea', 'number', 'url'], true)) {
+            if (! in_array($type, ['name', 'mobile', 'email', 'text', 'select', 'textarea', 'number', 'url', 'slot'], true)) {
+                $type = 'text';
+            }
+            // A form has one calendar.
+            if ($type === 'slot' && $hasSlot) {
                 $type = 'text';
             }
             $label = trim((string) ($row['label'] ?? ''));
@@ -116,6 +126,7 @@ class SmartFormService
                     'mobile' => 'Mobile',
                     'email'  => 'Email',
                     'select' => 'Dropdown',
+                    'slot'   => 'Date and time',
                     default  => 'Field',
                 };
             }
@@ -155,7 +166,8 @@ class SmartFormService
                 'key'      => $key,
                 'label'    => mb_substr($label, 0, 80),
                 'type'     => $type,
-                'required' => $type === 'mobile' || ! empty($row['required']),
+                // The calendar always has a slot selected, so it cannot be optional.
+                'required' => $type === 'mobile' || $type === 'slot' || ! empty($row['required']),
             ];
             $placeholder = mb_substr(trim((string) ($row['placeholder'] ?? '')), 0, 120);
             if ($placeholder !== '') {
@@ -166,6 +178,12 @@ class SmartFormService
             }
             if ($type === 'select') {
                 $field['options'] = self::normalizeOptions($row['options'] ?? []);
+            }
+            if ($type === 'slot') {
+                $hasSlot          = true;
+                $field['options'] = self::slotTimes(self::normalizeOptions($row['options'] ?? []));
+                $field['days']    = self::slotDays($row['days'] ?? []);
+                unset($field['width']);
             }
             $out[] = $field;
             if (count($out) >= 20) {
@@ -228,6 +246,95 @@ class SmartFormService
     }
 
     /**
+     * Font Awesome class shown inside a box of the booking design. Empty for no icon.
+     */
+    public static function fieldIcon(array $field): string
+    {
+        $type = (string) ($field['type'] ?? 'text');
+        $key  = (string) ($field['key'] ?? '');
+        if ($type === 'mobile' || $type === 'textarea') {
+            return '';
+        }
+        if (str_contains($key, 'country')) {
+            return 'fa-globe';
+        }
+        if (str_contains($key, 'business') || str_contains($key, 'company')) {
+            return 'fa-building';
+        }
+
+        return ['name' => 'fa-user', 'email' => 'fa-envelope', 'url' => 'fa-link', 'number' => 'fa-hashtag', 'select' => 'fa-list'][$type] ?? 'fa-pen';
+    }
+
+    /**
+     * Slot times typed as "14:00" or "2:00 PM". Anything that is not a time is left out.
+     *
+     * @param list<array{key:string,value:string}> $options
+     *
+     * @return list<array{key:string,value:string}>
+     */
+    public static function slotTimes(array $options): array
+    {
+        $out = [];
+        foreach ($options as $option) {
+            if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)\s*([ap]m)?$/i', trim($option['key']), $m) !== 1) {
+                continue;
+            }
+            $hour = (int) $m[1];
+            if (! empty($m[3])) {
+                if ($hour < 1 || $hour > 12) {
+                    continue;
+                }
+                $hour = $hour % 12 + (strtolower($m[3]) === 'pm' ? 12 : 0);
+            }
+            $key       = sprintf('%02d:%s', $hour, $m[2]);
+            $out[$key] = ['key' => $key, 'value' => date('h:i A', (int) strtotime('2000-01-01 ' . $key))];
+        }
+        ksort($out);
+
+        return array_values($out);
+    }
+
+    /**
+     * Open week days, 1 = Monday. Monday to Friday when none is chosen.
+     *
+     * @return list<int>
+     */
+    public static function slotDays(mixed $days): array
+    {
+        $days = is_array($days) ? array_map('intval', $days) : [];
+        $days = array_values(array_intersect([1, 2, 3, 4, 5, 6, 7], $days));
+
+        return $days === [] ? [1, 2, 3, 4, 5] : $days;
+    }
+
+    /**
+     * The saved text of a picked slot "Y-m-d H:i", checked against the calendar of the field.
+     * Booking opens from tomorrow and runs 90 days, in the business timezone.
+     */
+    public static function slotText(array $field, string $value, string $visitorZone, string $zone, ?DateTimeImmutable $now = null): string
+    {
+        $tz    = new DateTimeZone($zone);
+        $now   = ($now ?? new DateTimeImmutable('now'))->setTimezone($tz);
+        $at    = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $value, $tz);
+        $times = array_column((array) ($field['options'] ?? []), 'key');
+
+        if ($at === false || $at->format('Y-m-d H:i') !== $value
+            || ! in_array($at->format('H:i'), $times, true)
+            || ! in_array((int) $at->format('N'), self::slotDays($field['days'] ?? []), true)
+            || $at->format('Y-m-d') <= $now->format('Y-m-d')
+            || $at->format('Y-m-d') > $now->modify('+90 days')->format('Y-m-d')) {
+            throw new RuntimeException('Choose an available date and time.');
+        }
+
+        $text = $at->format('F j, Y \\a\\t h:i A (T)');
+        if ($visitorZone !== $zone && in_array($visitorZone, DateTimeZone::listIdentifiers(), true)) {
+            $text .= ', visitor time ' . $at->setTimezone(new DateTimeZone($visitorZone))->format('M j, h:i A') . ' ' . $visitorZone;
+        }
+
+        return $text;
+    }
+
+    /**
      * Page text and colour of the public form. Empty values are left out.
      *
      * @return array{subtitle?:string,button_text?:string,color?:string,css?:string}
@@ -279,7 +386,7 @@ class SmartFormService
         return [
             'name'            => 'Confirm Your Inventory Software Demo',
             'status'          => 'active',
-            'design'          => 'minimal',
+            'design'          => 'booking',
             'success_message' => 'Demo booking confirmed. We will contact you shortly.',
             'settings'        => [
                 'subtitle'    => 'Provide details about your storefront channels to custom-configure your demo environment.',
@@ -287,7 +394,7 @@ class SmartFormService
                 'color'       => '#1A5E66',
             ],
             'fields'          => self::normalizeFields([
-                $field('demo_slot', 'Demo date and time', 'text', true, 'Pick a date and time', [], 'full'),
+                $field('demo_slot', 'Schedule Your POS Software Demo', 'slot', true, '', $same(['10:00', '11:30', '14:00', '16:30']), 'full'),
                 $field('name', 'Full Name', 'name', true, 'John Doe'),
                 $field('business_name', 'Business Name', 'text', true, 'Company Ltd'),
                 $field('email', 'Work Email', 'email', true, 'name@company.com'),
@@ -398,8 +505,10 @@ class SmartFormService
 
         $fields = self::normalizeFields(is_array($input['fields'] ?? null) ? $input['fields'] : []);
         foreach ($fields as $field) {
-            if ($field['type'] === 'select' && $field['options'] === []) {
-                throw new RuntimeException('Add at least one value for the dropdown "' . $field['label'] . '".');
+            if (in_array($field['type'], ['select', 'slot'], true) && $field['options'] === []) {
+                throw new RuntimeException($field['type'] === 'slot'
+                    ? 'Add at least one time (like 10:00 or 2:00 PM) for "' . $field['label'] . '".'
+                    : 'Add at least one value for the dropdown "' . $field['label'] . '".');
             }
         }
         // The fields column is TEXT (64 KB).
@@ -472,6 +581,7 @@ class SmartFormService
         $email   = '';
         $countryName = '';
         $custom  = [];
+        $slotAt  = null;
 
         foreach ($fields as $field) {
             $key   = (string) ($field['key'] ?? '');
@@ -479,6 +589,11 @@ class SmartFormService
             $value = trim((string) ($post['f'][$key] ?? $post[$key] ?? ''));
             if ($value === '' && ! empty($field['required'])) {
                 throw new RuntimeException(($field['label'] ?? 'A field') . ' is required.');
+            }
+            if ($type === 'slot' && $value !== '') {
+                $picked = $value;
+                $value  = self::slotText($field, $picked, (string) ($post['slot_tz'] ?? ''), AppDateTime::timezone());
+                $slotAt = $picked . ':00';
             }
             if ($type === 'email' && $value !== '' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
                 throw new RuntimeException('Enter a valid email address.');
@@ -519,44 +634,52 @@ class SmartFormService
             throw new RuntimeException('Mobile is required.');
         }
 
-        $contacts = model(ContactModel::class);
-        $existing = $contacts->findByMobile($mobile, true);
-        $created  = false;
-
-        if (is_array($existing)) {
-            // Anyone who knows a mobile number can submit it, so a saved contact is never changed:
-            // only its empty values are filled, and a deleted contact stays deleted.
-            $contactId = (int) $existing['id'];
-            $update    = self::fillEmpty($existing, [
-                'name'    => $name,
-                'email'   => $email,
-                'country' => $countryName,
-            ], $custom);
-            if ($update !== [] && empty($existing['deleted_at'])) {
-                $contacts->update($contactId, $update);
-            }
-        } else {
-            $contactId = (int) $contacts->insert([
-                'channel'       => 'whatsapp',
-                'name'          => $name !== '' ? $name : $mobile,
-                'mobile'        => $mobile,
-                'email'         => $email !== '' ? $email : null,
-                'country'       => $countryName !== '' ? $countryName : null,
-                'status'        => 'active',
-                'custom_fields' => $custom,
-            ]);
-            if ($contactId <= 0) {
-                throw new RuntimeException('Could not save this contact.');
-            }
-            $created = true;
+        if ($slotAt !== null && $this->openBookings((int) ($form['id'] ?? 0), $mobile) >= self::MAX_OPEN_BOOKINGS) {
+            throw new RuntimeException('This mobile number already has ' . self::MAX_OPEN_BOOKINGS . ' upcoming bookings on this form. Contact us to change one.');
         }
 
-        model(SmartFormResponseModel::class)->insert([
-            'form_id'    => (int) ($form['id'] ?? 0),
-            'contact_id' => $contactId,
-            'payload'    => json_encode($answers, JSON_UNESCAPED_UNICODE),
-            'created_at' => date('Y-m-d H:i:s'),
-        ]);
+        // Saved first: the unique key on (form, slot) lets only one visitor take a time, before any contact is touched.
+        $responses  = model(SmartFormResponseModel::class);
+        $responseId = $this->saveResponse((int) ($form['id'] ?? 0), $answers, $slotAt);
+
+        $contacts = model(ContactModel::class);
+        try {
+            $existing = $contacts->findByMobile($mobile, true);
+            $created  = false;
+
+            if (is_array($existing)) {
+                // Anyone who knows a mobile number can submit it, so a saved contact is never changed:
+                // only its empty values are filled, and a deleted contact stays deleted.
+                $contactId = (int) $existing['id'];
+                $update    = self::fillEmpty($existing, [
+                    'name'    => $name,
+                    'email'   => $email,
+                    'country' => $countryName,
+                ], $custom);
+                if ($update !== [] && empty($existing['deleted_at'])) {
+                    $contacts->update($contactId, $update);
+                }
+            } else {
+                $contactId = (int) $contacts->insert([
+                    'channel'       => 'whatsapp',
+                    'name'          => $name !== '' ? $name : $mobile,
+                    'mobile'        => $mobile,
+                    'email'         => $email !== '' ? $email : null,
+                    'country'       => $countryName !== '' ? $countryName : null,
+                    'status'        => 'active',
+                    'custom_fields' => $custom,
+                ]);
+                if ($contactId <= 0) {
+                    throw new RuntimeException('Could not save this contact.');
+                }
+                $created = true;
+            }
+        } catch (\Throwable $e) {
+            $responses->delete($responseId); // frees the booked time again
+            throw $e;
+        }
+
+        $responses->update($responseId, ['contact_id' => $contactId]);
 
         // A deleted contact keeps the response only: no message and no workflow.
         if (is_array($existing) && ! empty($existing['deleted_at'])) {
@@ -593,6 +716,87 @@ class SmartFormService
         }
 
         return ['contact_id' => $contactId, 'created' => $created];
+    }
+
+    /**
+     * @param array<string, string> $answers
+     */
+    private function saveResponse(int $formId, array $answers, ?string $slotAt): int
+    {
+        $responses = model(SmartFormResponseModel::class);
+        try {
+            $id = (int) $responses->insert([
+                'form_id'    => $formId,
+                'payload'    => json_encode($answers, JSON_UNESCAPED_UNICODE),
+                'slot_at'    => $slotAt,
+                'created_at' => date('Y-m-d H:i:s'),
+            ], true);
+        } catch (\Throwable $e) {
+            log_message('error', 'Smart form response not saved: {msg}', ['msg' => $e->getMessage()]);
+            $id = 0;
+        }
+        if ($id > 0) {
+            return $id;
+        }
+        if ($slotAt !== null && $responses->where('form_id', $formId)->where('slot_at', $slotAt)->countAllResults() > 0) {
+            throw new RuntimeException('That time has just been booked. Choose another one.');
+        }
+        throw new RuntimeException('Could not submit the form. Try again.');
+    }
+
+    /** Upcoming bookings one mobile number holds on this form, so one visitor cannot fill the calendar. */
+    private function openBookings(int $formId, string $mobile): int
+    {
+        $contact = model(ContactModel::class)->findByMobile($mobile, true);
+        if (! is_array($contact)) {
+            return 0;
+        }
+
+        return model(SmartFormResponseModel::class)->where('form_id', $formId)->where('contact_id', (int) $contact['id'])
+            ->where('slot_at >=', date('Y-m-d 00:00:00'))->countAllResults();
+    }
+
+    /**
+     * Frees a booked time. The response stays, its booked answer marked as cancelled. Nothing is sent to the visitor.
+     *
+     * @param array<string, mixed> $form smart_forms row
+     *
+     * @return array{ok: bool, status: int, message: string}
+     */
+    public function cancelBooking(array $form, int $responseId): array
+    {
+        $responses = model(SmartFormResponseModel::class);
+        $row       = $responses->where('form_id', (int) $form['id'])->where('id', $responseId)->first();
+        if (! is_array($row) || empty($row['slot_at'])) {
+            return ['ok' => false, 'status' => 404, 'message' => 'This booking was not found or is already cancelled.'];
+        }
+
+        $answers = json_decode((string) ($row['payload'] ?? ''), true);
+        $answers = is_array($answers) ? $answers : [];
+        foreach (model(SmartFormModel::class)->fieldsOf($form) as $field) {
+            $key = (string) ($field['key'] ?? '');
+            if (($field['type'] ?? '') === 'slot' && isset($answers[$key])) {
+                $answers[$key] .= ' - cancelled';
+            }
+        }
+        if (! $responses->update($responseId, ['slot_at' => null, 'payload' => json_encode($answers, JSON_UNESCAPED_UNICODE)])) {
+            return ['ok' => false, 'status' => 500, 'message' => 'The booking could not be cancelled. Try again.'];
+        }
+
+        return ['ok' => true, 'status' => 200, 'message' => 'Booking cancelled. The time is open again.'];
+    }
+
+    /**
+     * Booked times from today on, as "Y-m-d H:i", so the calendar can switch them off.
+     *
+     * @return list<string>
+     */
+    public function takenSlots(int $formId): array
+    {
+        $rows = model(SmartFormResponseModel::class)->select('slot_at')->where('form_id', $formId)
+            ->where('slot_at >=', date('Y-m-d 00:00:00'))->findAll(2000);
+
+        return array_map(static fn (array $row): string => substr((string) $row['slot_at'], 0, 16), $rows);
     }
 
     /**

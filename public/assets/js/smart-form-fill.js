@@ -2,7 +2,7 @@
 $(function () {
     var $fields = $('#sfFields');
     if (!$fields.length) return;
-    var TYPES = ['name', 'mobile', 'email', 'text', 'select', 'textarea', 'number', 'url'];
+    var TYPES = ['name', 'mobile', 'email', 'text', 'select', 'textarea', 'number', 'url', 'slot'];
 
     function clean(text) {
         return String(text || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
@@ -76,9 +76,14 @@ $(function () {
         $row.find('input[type=checkbox][name^="field_required"]').prop('checked', type === 'mobile' || !!field.required);
         $row.find('[name^="field_placeholder"]').val(field.placeholder || '');
         $row.find('[name^="field_width"]').val(field.width === 'half' ? 'half' : 'full');
-        $row.find('.sf-options').toggleClass('d-none', type !== 'select');
+        $row.find('.sf-type').trigger('change');
         $row.find('.sf-option-list').empty();
-        if (type !== 'select') return;
+        if (type === 'slot' && field.days) {
+            $row.find('.sf-days input').each(function () {
+                $(this).prop('checked', field.days.map(Number).indexOf(Number(this.value)) !== -1);
+            });
+        }
+        if (type !== 'select' && type !== 'slot') return;
         (field.options || []).forEach(function (option) {
             if (typeof option !== 'object' || option === null) option = {key: option, value: option};
             $row.find('.sf-add-option').trigger('click');

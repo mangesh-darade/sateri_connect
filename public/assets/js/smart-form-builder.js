@@ -31,8 +31,11 @@ $(function () {
 
     $fields.on('change', '.sf-type', function () {
         var $box = $(this).closest('.sf-field').find('.sf-options');
-        $box.toggleClass('d-none', this.value !== 'select');
-        if (this.value === 'select' && !$box.find('.sf-option').length) addOption($box);
+        var hasList = this.value === 'select' || this.value === 'slot';
+        $box.toggleClass('d-none', !hasList);
+        $box.find('.sf-days').toggleClass('d-none', this.value !== 'slot');
+        $box.find('.sf-options-title').text(this.value === 'slot' ? 'Time slots' : 'Dropdown options');
+        if (hasList && !$box.find('.sf-option').length) addOption($box);
     });
     $fields.on('click', '.sf-add-option', function () {
         addOption($(this).closest('.sf-options'));

@@ -20,6 +20,7 @@ class SmartFormResponseModel extends Model
         'form_id',
         'contact_id',
         'payload',
+        'slot_at',
         'created_at',
     ];
 
@@ -31,12 +32,14 @@ class SmartFormResponseModel extends Model
         'form_id'    => 'INT UNSIGNED NOT NULL',
         'contact_id' => 'INT UNSIGNED NULL',
         'payload'    => 'TEXT NULL',
+        'slot_at'    => 'DATETIME NULL',
         'created_at' => 'DATETIME NULL',
     ];
 
     /** @var array<string, string> */
     protected array $schemaIndexes = [
         'PRIMARY'    => 'PRIMARY KEY (`id`)',
+        'form_slot'  => 'UNIQUE KEY `form_slot` (`form_id`, `slot_at`)',
         'form_id'    => 'KEY `form_id` (`form_id`)',
         'contact_id' => 'KEY `contact_id` (`contact_id`)',
     ];

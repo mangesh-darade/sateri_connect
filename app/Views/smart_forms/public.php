@@ -11,32 +11,55 @@
 $design   = is_array($form) ? (string) ($form['design'] ?? 'classic') : 'classic';
 $settings = \App\Libraries\SmartFormService::normalizeSettings($form['settings'] ?? []);
 $hasHalf  = in_array('half', array_column($fields, 'width'), true);
+$slot     = null;
+foreach ($fields as $field) {
+    if (($field['type'] ?? '') === 'slot') {
+        $slot = $field;
+    }
+}
+$showForm = is_array($form) && ! $done && (string) ($form['status'] ?? '') === 'active';
+$twoSides = $showForm && $slot !== null;
+$icons    = $design === 'booking';
 ?>
+<?php if ($icons): ?>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+<?php endif; ?>
 <?php if (isset($settings['css'])): ?>
     <style><?= $settings['css'] /* "<" already removed by normalizeSettings */ ?></style>
 <?php endif; ?>
 <body class="sf-page sf-design-<?= esc($design, 'attr') ?>"<?= $design === 'dark' ? ' data-bs-theme="dark"' : '' ?>>
-<main class="container py-5" style="max-width: <?= $hasHalf ? '720px' : '520px' ?><?= isset($settings['color']) ? '; --sf-color: ' . esc($settings['color']) : '' ?>">
+<main class="container py-5" style="max-width: <?= $twoSides ? '1040px' : ($hasHalf ? '720px' : '520px') ?><?= isset($settings['color']) ? '; --sf-color: ' . esc($settings['color']) : '' ?>">
     <div class="card shadow-sm">
         <div class="card-body p-4">
-            <h1 class="h4 mb-3"><?= esc($title) ?></h1>
-            <?php if (! empty($settings['subtitle']) && ! $done): ?>
-                <p class="text-secondary small"><?= esc($settings['subtitle']) ?></p>
+            <?php $headData = ['title' => $title, 'subtitle' => $done ? '' : (string) ($settings['subtitle'] ?? ''), 'notice' => $notice, 'done' => $done]; ?>
+            <?php if (! $twoSides): ?>
+                <?= view('smart_forms/_public_head', $headData, ['saveData' => false]) ?>
             <?php endif; ?>
-            <?php if ($notice !== ''): ?>
-                <div class="alert <?= $done ? 'alert-success' : 'alert-danger' ?>"><?= esc($notice) ?></div>
-            <?php endif; ?>
-            <?php if (is_array($form) && ! $done && (string) ($form['status'] ?? '') === 'active'): ?>
+            <?php if ($showForm): ?>
                 <form method="post" action="<?= esc(site_url('f/' . $form['slug']) . ($tenant !== '' ? '?t=' . rawurlencode($tenant) : '')) ?>">
                     <?php if ($tenant !== ''): ?>
                         <input type="hidden" name="t" value="<?= esc($tenant) ?>">
                     <?php endif; ?>
+                    <?php if ($twoSides): ?>
+                    <div class="row g-4">
+                        <div class="col-lg-6">
+                            <?= view('smart_forms/_slot', ['field' => $slot, 'taken' => $taken ?? []], ['saveData' => false]) ?>
+                        </div>
+                        <div class="col-lg-6">
+                            <?= view('smart_forms/_public_head', $headData, ['saveData' => false]) ?>
+                            <div class="sf-slot-picked d-none" id="sfSlotPicked"></div>
+                    <?php endif; ?>
                     <div class="row gx-3">
                     <?php foreach ($fields as $field): ?>
+                        <?php if (($field['type'] ?? '') === 'slot') { continue; } ?>
                         <?php $key = (string) ($field['key'] ?? ''); ?>
                         <?php $hint = (string) ($field['placeholder'] ?? ''); ?>
                         <div class="mb-3 <?= ($field['width'] ?? '') === 'half' ? 'col-md-6' : 'col-12' ?>">
                             <label class="form-label" for="f-<?= esc($key) ?>"><?= esc((string) ($field['label'] ?? $key)) ?><?= ! empty($field['required']) ? ' *' : '' ?></label>
+                            <?php $icon = $icons ? \App\Libraries\SmartFormService::fieldIcon($field) : ''; ?>
+                            <?php if ($icon !== ''): ?>
+                                <div class="sf-icon-box"><i class="fas <?= $icon ?>" aria-hidden="true"></i>
+                            <?php endif; ?>
                             <?php if (($field['type'] ?? '') === 'mobile'): ?>
                                 <div class="input-group">
                                     <select class="form-select" id="countryCodeSelect" name="country_code" style="max-width: 7.5rem" required>
@@ -71,6 +94,9 @@ $hasHalf  = in_array('half', array_column($fields, 'width'), true);
                                    <?= ! empty($field['required']) ? 'required' : '' ?>
                                    value="<?= esc(old('f.' . $key, '')) ?>">
                             <?php endif; ?>
+                            <?php if ($icon !== ''): ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
                     </div>
@@ -82,7 +108,14 @@ $hasHalf  = in_array('half', array_column($fields, 'width'), true);
                         </div>
                         <button class="btn sf-submit w-100" type="submit"><?= esc($settings['button_text'] ?? 'Submit') ?></button>
                     <?php endif; ?>
+                    <?php if ($twoSides): ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </form>
+                <?php if ($twoSides): ?>
+                    <script src="<?= base_url('assets/js/smart-form-slot.js') ?>?v=<?= @filemtime(FCPATH . 'assets/js/smart-form-slot.js') ?>"></script>
+                <?php endif; ?>
                 <?php if (! empty($captchaReady)): ?>
                 <script src="https://www.google.com/recaptcha/api.js" async defer></script>
                 <script>

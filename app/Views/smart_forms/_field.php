@@ -1,7 +1,7 @@
 <?php
 $type     = (string) ($field['type'] ?? 'text');
 $isMobile = $type === 'mobile';
-$types    = $isMobile ? ['mobile' => 'Mobile'] : ['name' => 'Name', 'email' => 'Email', 'text' => 'Text', 'select' => 'Dropdown', 'textarea' => 'Long text', 'number' => 'Number', 'url' => 'Website'];
+$types    = $isMobile ? ['mobile' => 'Mobile'] : ['name' => 'Name', 'email' => 'Email', 'text' => 'Text', 'select' => 'Dropdown', 'slot' => 'Date & time', 'textarea' => 'Long text', 'number' => 'Number', 'url' => 'Website'];
 ?>
 <div class="row g-2 align-items-end mb-3 sf-field">
     <div class="col-auto pb-2"><span class="sf-field-handle text-muted" style="cursor: move" title="Drag to reorder"><i class="fas fa-grip-vertical"></i></span></div>
@@ -40,8 +40,19 @@ $types    = $isMobile ? ['mobile' => 'Mobile'] : ['name' => 'Name', 'email' => '
             <option value="half" <?= ($field['width'] ?? '') === 'half' ? 'selected' : '' ?>>Half width</option>
         </select>
     </div>
-    <div class="col-md-10 offset-md-1 sf-options <?= $type === 'select' ? '' : 'd-none' ?>">
-        <label class="form-label">Dropdown options</label>
+    <div class="col-md-10 offset-md-1 sf-options <?= in_array($type, ['select', 'slot'], true) ? '' : 'd-none' ?>">
+        <div class="sf-days mb-2 <?= $type === 'slot' ? '' : 'd-none' ?>">
+            <label class="form-label d-block">Open days</label>
+            <?php $days = \App\Libraries\SmartFormService::slotDays($field['days'] ?? []); ?>
+            <?php foreach ([1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'] as $day => $dayName): ?>
+                <label class="form-check form-check-inline">
+                    <input class="form-check-input" type="checkbox" name="field_days[<?= esc((string) $i, 'attr') ?>][]" value="<?= $day ?>" <?= in_array($day, $days, true) ? 'checked' : '' ?>>
+                    <span class="form-check-label"><?= $dayName ?></span>
+                </label>
+            <?php endforeach; ?>
+            <div class="form-text">Times below are slots in your Settings timezone, for example 10:00 or 2:00 PM.</div>
+        </div>
+        <label class="form-label sf-options-title"><?= $type === 'slot' ? 'Time slots' : 'Dropdown options' ?></label>
         <input type="hidden" class="sf-options-json" name="field_options[<?= esc((string) $i, 'attr') ?>]">
         <div class="sf-option-list">
             <?php foreach (\App\Libraries\SmartFormService::normalizeOptions($field['options'] ?? []) as $option): ?>

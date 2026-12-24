@@ -149,6 +149,38 @@ if (is_array($typed)) {
         </div>
     <?php endif; ?>
 
+    <?php if (! empty($bookings)): ?>
+        <div class="card">
+            <div class="card-header"><h2 class="card-title mb-0">Upcoming bookings</h2></div>
+            <div class="card-body p-0">
+                <table class="table mb-0">
+                    <thead><tr><th>Booked time</th><th>Contact</th><th>Answers</th><th></th></tr></thead>
+                    <tbody>
+                    <?php foreach ($bookings as $booking): ?>
+                        <tr>
+                            <td><?= esc(substr((string) $booking['slot_at'], 0, 16)) ?></td>
+                            <td>
+                                <?php if (! empty($booking['contact_id'])): ?>
+                                    <a href="<?= site_url('contacts/' . (int) $booking['contact_id']) ?>">#<?= (int) $booking['contact_id'] ?></a>
+                                <?php endif; ?>
+                            </td>
+                            <td class="small"><?= esc((string) ($booking['payload'] ?? '')) ?></td>
+                            <td class="text-end">
+                                <?php if (function_exists('can') && can('contacts.edit')): ?>
+                                    <form method="post" action="<?= site_url('smart-forms/' . $id . '/bookings/' . (int) $booking['id'] . '/cancel') ?>">
+                                        <?= csrf_field() ?>
+                                        <button class="btn btn-outline-danger btn-sm" type="submit" data-confirm="Cancel this booking? The time will be open again. The visitor is not informed, and the contact record still shows the old time.">Cancel booking</button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php if ($responses !== []): ?>
         <div class="card">
             <div class="card-header"><h2 class="card-title mb-0">Recent responses</h2></div>

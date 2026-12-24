@@ -14,3 +14,24 @@
 .sf-design-gradient { background: linear-gradient(135deg, #4f46e5, #db2777); }
 .sf-design-gradient .card { border: 0; border-radius: 1rem; }
 .sf-design-gradient .sf-submit { background: var(--sf-color, #4f46e5); border-color: var(--sf-color, #4f46e5); }
+
+/* Date and time picker */
+.sf-calendar { border: 1px solid var(--bs-border-color); border-radius: .75rem; padding: .75rem; }
+.sf-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.sf-day { border: 0; border-radius: .5rem; background: transparent; color: inherit; min-height: 40px; }
+.sf-day:disabled { opacity: .3; }
+.sf-time:disabled { opacity: .35; text-decoration: line-through; }
+.sf-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: .5rem; }
+.sf-time { border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-body-bg); color: inherit; min-height: 44px; }
+.sf-day.active, .sf-time.active { background: var(--sf-color, #198754); border-color: var(--sf-color, #198754); color: #fff; }
+.sf-slot-picked { display: inline-block; border: 1px solid var(--bs-border-color); border-radius: .5rem; padding: .35rem .75rem; margin-bottom: 1rem; font-weight: 600; color: var(--sf-color, #198754); }
+
+/* Booking design */
+.sf-design-booking { background: #fff; }
+.sf-design-booking .card { border: 1px solid #e9ecef; border-top: 4px solid var(--sf-color, #1a5e66); border-radius: 1.25rem; }
+.sf-design-booking .card-body { padding: 2rem !important; }
+.sf-design-booking .sf-submit { background: var(--sf-color, #1a5e66); border-color: var(--sf-color, #1a5e66); }
+.sf-design-booking .sf-day.active, .sf-design-booking .sf-time.active { background: var(--sf-color, #1a5e66); border-color: var(--sf-color, #1a5e66); }
+.sf-icon-box { position: relative; }
+.sf-icon-box > i { position: absolute; left: .85rem; top: 50%; transform: translateY(-50%); color: #8a94a6; pointer-events: none; }
+.sf-icon-box > .form-control, .sf-icon-box > .form-select { padding-left: 2.4rem; }
