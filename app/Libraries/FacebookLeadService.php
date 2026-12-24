@@ -16,7 +16,8 @@ use Throwable;
 class FacebookLeadService
 {
     /**
-     * Point the request at the tenant whose Settings Page ID matches this Facebook Page.
+     * Point the request at the tenant that owns this Facebook Page, or this Instagram account
+     * (Instagram webhooks carry the Instagram account id in entry.id).
      * Used when platform shares one Meta webhook URL across all tenants.
      *
      * @return bool True when a tenant with this page_id was selected
@@ -157,10 +158,70 @@ class FacebookLeadService
             $db = db_connect();
 
             return $db->tableExists('meta_pages')
-                && $db->table('meta_pages')->where('page_id', $pageId)->where('status', 'active')->countAllResults() > 0;
+                && $db->table('meta_pages')->where('page_id', $pageId)->where('status', 'active')->countAllResults() > 0
+                || $this->currentTenantOwnsInstagram($pageId);
         } catch (Throwable) {
             return false;
         }
+    }
+
+    /**
+     * True when this Instagram account is linked to a Page of the current tenant. The saved id alone is no proof
+     * (it can be typed in Settings), so Meta confirms it once with that Page's own token.
+     */
+    protected function currentTenantOwnsInstagram(string $instagramId): bool
+    {
+        foreach ($this->pagesOfInstagram($instagramId) as $pageId) {
+            $cacheKey = 'ig_owner_' . sha1((TenantContext::get() ?? 'default') . ':' . $pageId . ':' . $instagramId);
+            $known    = cache($cacheKey);
+            if ($known === 'yes') {
+                return true;
+            }
+            if ($known === 'no') {
+                continue;
+            }
+
+            try {
+                $owned = $this->confirmInstagram($pageId, $instagramId);
+                cache()->save($cacheKey, $owned ? 'yes' : 'no', $owned ? 86400 : 600);
+            } catch (Throwable $e) {
+                log_message('error', 'Instagram account {ig} could not be confirmed for Page {page}: {msg}', ['ig' => $instagramId, 'page' => $pageId, 'msg' => $e->getMessage()]);
+                $owned = false;
+                cache()->save($cacheKey, 'no', 60);
+            }
+            if ($owned) {
+                return true;
+            }
+            log_message('warning', 'Instagram account {ig} is saved on Page {page} but is not confirmed by Meta; not routing to it.', ['ig' => $instagramId, 'page' => $pageId]);
+        }
+
+        return false;
+    }
+
+    /** @return list<string> Page ids of the current tenant that have this Instagram account id saved */
+    protected function pagesOfInstagram(string $instagramId): array
+    {
+        $pages = [];
+        $db    = db_connect();
+        if ($db->tableExists('meta_pages')) {
+            $rows  = $db->table('meta_pages')->select('page_id')->where('instagram_account_id', $instagramId)->where('status', 'active')->get()->getResultArray();
+            $pages = array_map('strval', array_column($rows, 'page_id'));
+        }
+        $setting = model(\App\Models\SettingModel::class, false);
+        $default = trim((string) ($setting->getValue('meta_page_id', '') ?? ''));
+        if ($default !== '' && trim((string) ($setting->getValue('meta_instagram_account_id', '') ?? '')) === $instagramId) {
+            $pages[] = $default;
+        }
+
+        return array_values(array_unique($pages));
+    }
+
+    /** Asks Meta which Instagram account is linked to this Page. */
+    protected function confirmInstagram(string $pageId, string $instagramId): bool
+    {
+        $api = new MetaPageMessagingAPI();
+
+        return $api->usePage($pageId) && $api->linkedInstagramId() === $instagramId;
     }
 
     /**
@@ -281,6 +342,25 @@ class FacebookLeadService
         );
         $contactId  = (int) ($saved['contact_id'] ?? 0);
         $wasCreated = (bool) ($saved['was_created'] ?? false);
+
+        // Ads > Leads history (one row per Meta lead id; failures are only logged).
+        try {
+            (new AdsLeadService())->record([
+            'leadgen_id'    => $leadId,
+            'form_id'       => $formId,
+            'form_name'     => $formName,
+            'ad_id'         => $adId,
+            'campaign_id'   => $campaignId,
+            'campaign_name' => $campaignName,
+            'ad_name'       => $adName,
+            'page_id'       => $pageId,
+            'platform'      => $source === 'Instagram' ? 'instagram' : 'facebook',
+            'contact_id'    => $contactId,
+            'is_new'        => $wasCreated,
+            ]);
+        } catch (Throwable $e) {
+            log_message('error', 'Ad lead history skipped: ' . $e::class);
+        }
 
         if ($contactId < 1) {
             log_message('warning', 'Facebook lead #{id} discarded: no valid phone or email found.', ['id' => $leadId]);

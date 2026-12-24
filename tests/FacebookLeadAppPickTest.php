@@ -8,10 +8,15 @@
  */
 
 define('FCPATH', dirname(__DIR__) . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR);
+chdir(FCPATH);
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+require FCPATH . '../app/Config/Paths.php';
+$paths = new \Config\Paths();
+require $paths->systemDirectory . '/Boot.php';
+\CodeIgniter\Boot::bootSpark($paths);
 
 use App\Libraries\FacebookLeadConnectService;
+use Config\MetaGraph;
 
 $pass = 0;
 $fail = 0;
@@ -69,7 +74,15 @@ check('nothing on the platform leaves the tenant app untouched', $r['app_id'] ==
 $r = FacebookLeadConnectService::pickLeadApp(['config_id' => 'not-a-number'] + $gulfApp, $platform);
 check('a malformed tenant config id is ignored', $r['config_id'] === '2307752123406286' && $r['source'] === 'platform');
 $r = FacebookLeadConnectService::pickLeadApp($gulfApp, ['version' => 'junk'] + $platform);
-check('a malformed version falls back to v21.0', $r['version'] === 'v21.0');
+check('a malformed version falls back to the current one', $r['version'] === MetaGraph::current());
+
+// Meta removes v21.0 on 21 January 2027, so a saved copy of it must not be sent.
+$r = FacebookLeadConnectService::pickLeadApp($gulfApp, ['version' => 'v21.0'] + $platform);
+check('a saved v21.0 is replaced by the current version', $r['version'] === MetaGraph::current());
+check('a saved older version moves to the current one', MetaGraph::usable('v25.0') === MetaGraph::current());
+check('a saved newer version is kept', MetaGraph::usable('v99.0') === 'v99.0');
+check('nothing saved gives the current version', MetaGraph::usable('') === MetaGraph::current() && MetaGraph::usable(null) === MetaGraph::current());
+check('Graph base address uses the current version', MetaGraph::base() === 'https://graph.facebook.com/' . MetaGraph::current());
 
 echo PHP_EOL . "Passed: {$pass}, failed: {$fail}" . PHP_EOL;
 exit($fail > 0 ? 1 : 0);

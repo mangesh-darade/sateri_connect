@@ -7,6 +7,7 @@ namespace App\Libraries;
 use App\Models\SocialAccountModel;
 use App\Models\SocialPostMetricModel;
 use App\Models\SocialPostTargetModel;
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -150,7 +151,11 @@ class SocialInsightsService
         $fields = in_array($type, ['reel', 'short'], true)
             ? 'likes.summary(true).limit(0),comments.summary(true).limit(0)'
             : 'reactions.summary(total_count).limit(0),comments.summary(true).limit(0)';
-        $main = $this->httpGet('https://graph.facebook.com/v21.0/' . $id, ['fields' => $fields], $token);
+        $main = $this->httpGet(MetaGraph::base() . '/' . $id, ['fields' => $fields], $token);
+        if ($main === null && str_starts_with($fields, 'reactions')) {
+            // A normal post can also hold a video, and the Video node has likes but no reactions.
+            $main = $this->httpGet(MetaGraph::base() . '/' . $id, ['fields' => 'likes.summary(true).limit(0),comments.summary(true).limit(0)'], $token);
+        }
         if ($main === null) {
             return null;
         }
@@ -158,7 +163,7 @@ class SocialInsightsService
 
         // Photos have no share count, so this is asked on its own and may fail without losing the rest.
         $shares = 0;
-        $extra  = $this->httpGet('https://graph.facebook.com/v21.0/' . $id, ['fields' => 'shares'], $token);
+        $extra  = $this->httpGet(MetaGraph::base() . '/' . $id, ['fields' => 'shares'], $token);
         if ($extra !== null) {
             $shares = (int) ($extra['shares']['count'] ?? 0);
         }
@@ -171,7 +176,7 @@ class SocialInsightsService
      */
     private function readInstagram(string $token, string $id): ?array
     {
-        $main = $this->httpGet('https://graph.facebook.com/v21.0/' . $id, ['fields' => 'like_count,comments_count'], $token);
+        $main = $this->httpGet(MetaGraph::base() . '/' . $id, ['fields' => 'like_count,comments_count'], $token);
         if ($main === null) {
             return null;
         }
@@ -180,9 +185,9 @@ class SocialInsightsService
         $reach = 0;
         $share = 0;
         // Insights can be refused for old or story-like media, so this call is optional.
-        $insights = $this->httpGet('https://graph.facebook.com/v21.0/' . $id . '/insights', ['metric' => 'reach,views,shares'], $token);
+        $insights = $this->httpGet(MetaGraph::base() . '/' . $id . '/insights', ['metric' => 'reach,views,shares'], $token);
         if ($insights === null) {
-            $insights = $this->httpGet('https://graph.facebook.com/v21.0/' . $id . '/insights', ['metric' => 'reach'], $token);
+            $insights = $this->httpGet(MetaGraph::base() . '/' . $id . '/insights', ['metric' => 'reach'], $token);
         }
         foreach ((array) ($insights['data'] ?? []) as $item) {
             $value = (int) ($item['values'][0]['value'] ?? $item['total_value']['value'] ?? 0);
@@ -216,7 +221,7 @@ class SocialInsightsService
      * @param array<string, string> $query
      * @return array<string, mixed>|null decoded JSON, or null on any error (the token and the body are never logged)
      */
-    private function httpGet(string $url, array $query, string $token): ?array
+    protected function httpGet(string $url, array $query, string $token): ?array
     {
         try {
             $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);

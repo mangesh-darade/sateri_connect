@@ -11,7 +11,7 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('header_actions') ?>
-<a href="<?= site_url('social/setup') ?>#soc-ai" class="btn btn-outline-secondary btn-sm"><i class="fas fa-gear me-1"></i> AI setup</a>
+<a href="<?= site_url('settings/connections?tab=setup') ?>#soc-ai" class="btn btn-outline-secondary btn-sm"><i class="fas fa-gear me-1"></i> AI setup</a>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -19,13 +19,13 @@
 
 <?php if (empty($aiReady) || empty($imageReady)): ?>
     <div class="alert alert-warning small">
-        <?php if (empty($aiReady)): ?>The text AI is not set up. <a href="<?= site_url('social/setup') ?>#soc-ai">Save a Claude key on Social Setup.</a> <?php endif; ?>
-        <?php if (empty($imageReady)): ?>No image AI is set up. Save an OpenAI key on <a href="<?= site_url('social/setup') ?>#soc-ai">Social Setup</a>, or a Gemini key in Settings &gt; AI. <?php endif; ?>
+        <?php if (empty($aiReady)): ?>The text AI is not set up. <a href="<?= site_url('settings/connections?tab=setup') ?>#soc-ai">Save a Claude key in Settings &gt; Connections &gt; App setup.</a> <?php endif; ?>
+        <?php if (empty($imageReady)): ?>No image AI is set up. Save an OpenAI key in <a href="<?= site_url('settings/connections?tab=setup') ?>#soc-ai">Settings &gt; Connections &gt; App setup</a>, or a Gemini key in Settings &gt; AI. <?php endif; ?>
     </div>
 <?php endif; ?>
 
 <?php if ($accounts === []): ?>
-    <div class="alert alert-info small">No Instagram or Facebook account is connected. <a href="<?= site_url('social/accounts') ?>">Connect one</a> first.</div>
+    <div class="alert alert-info small">No Instagram or Facebook account is connected. <a href="<?= site_url('settings/connections?tab=social') ?>">Connect one</a> first.</div>
 <?php endif; ?>
 
 <?php if ($canEdit): ?>

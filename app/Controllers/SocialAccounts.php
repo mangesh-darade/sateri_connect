@@ -21,16 +21,7 @@ class SocialAccounts extends BaseController
             return $denied;
         }
 
-        $svc = new SocialAccountService();
-
-        return view('social/accounts', [
-            'pageTitle'   => 'Social Accounts',
-            'accounts'    => $svc->list(),
-            'configured'  => $svc->isConfigured(),
-            'redirectUri' => $svc->redirectUri(),
-            'oauth'       => ['youtube' => ($o = new SocialOAuthService())->isConfigured('youtube'), 'linkedin' => $o->isConfigured('linkedin')],
-            'redirectBase' => site_url('social/accounts/callback'),
-        ]);
+        return redirect()->to(site_url('settings/connections?tab=social'));
     }
 
     public function connect(string $provider = 'facebook'): ResponseInterface
@@ -39,7 +30,7 @@ class SocialAccounts extends BaseController
             return $denied;
         }
 
-        $back = redirect()->to(site_url('social/accounts'));
+        $back = redirect()->to(site_url('settings/connections?tab=social'));
         if ($provider === 'facebook') {
             $svc = new SocialAccountService();
             $url = fn (string $state): string => $svc->authUrl($state);
@@ -67,7 +58,7 @@ class SocialAccounts extends BaseController
             return $denied;
         }
 
-        $back     = redirect()->to(site_url('social/accounts'));
+        $back     = redirect()->to(site_url('settings/connections?tab=social'));
         $expected = (string) session()->get(self::STATE_KEY);
         session()->remove(self::STATE_KEY);
 

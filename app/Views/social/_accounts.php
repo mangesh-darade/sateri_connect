@@ -1,19 +1,9 @@
-<?= $this->extend('layouts/main') ?>
-
-<?= $this->section('header_actions') ?>
-<div class="d-flex flex-wrap gap-2">
-<?php foreach ([['facebook', 'fab fa-facebook', 'Facebook &amp; Instagram', $configured], ['youtube', 'fab fa-youtube', 'YouTube', $oauth['youtube']], ['linkedin', 'fab fa-linkedin', 'LinkedIn', $oauth['linkedin']]] as [$key, $icon, $label, $ready]): ?>
-    <?php if ($ready): ?>
-        <a href="<?= site_url('social/accounts/connect/' . $key) ?>" class="btn btn-wa btn-sm"><i class="<?= $icon ?> me-1"></i> Connect <?= $label ?></a>
-    <?php else: ?>
-        <a href="<?= site_url('social/setup') ?>" class="btn btn-outline-secondary btn-sm" title="Add the app credentials first"><i class="<?= $icon ?> me-1"></i> Set up <?= $label ?></a>
-    <?php endif; ?>
-<?php endforeach; ?>
-</div>
-<?= $this->endSection() ?>
-
-<?= $this->section('content') ?>
-<div class="page-list">
+<?php
+/**
+ * Settings > Connections > Social accounts: connected Pages, Instagram, YouTube, LinkedIn.
+ * Expected: $accounts, $configured, $oauth
+ */
+?>
 
 <?php if (session()->getFlashdata('success')): ?>
     <div class="alert alert-success py-2"><?= esc(session()->getFlashdata('success')) ?></div>
@@ -25,7 +15,7 @@
 <?php if (! $configured || ! $oauth['youtube'] || ! $oauth['linkedin']): ?>
     <div class="alert alert-warning">
         Some logins are not set up yet (<?= implode(', ', array_filter([! $configured ? 'Facebook &amp; Instagram' : '', ! $oauth['youtube'] ? 'YouTube' : '', ! $oauth['linkedin'] ? 'LinkedIn' : ''])) ?>).
-        <a href="<?= site_url('social/setup') ?>" class="alert-link">Open Setup</a> to enter the app credentials and copy the redirect URLs.
+        <a href="<?= site_url('settings/connections?tab=setup') ?>" class="alert-link">Open the App setup tab</a> to enter the app credentials and copy the redirect URLs.
     </div>
 <?php endif; ?>
 
@@ -33,8 +23,9 @@
     <i class="fas fa-info-circle" aria-hidden="true"></i>
     <span>Connect a Facebook Page to publish to it. Instagram works when the Page is linked to an Instagram Business or Creator account.
     YouTube posts need a video. LinkedIn posts go to your personal profile. <a href="<?= site_url('guide/social') ?>">Read the Social Scheduler guide</a>.
-    To connect with an access token or a YouTube refresh token, use <a href="<?= site_url('social/setup') ?>#soc-token">Social Setup</a>.</span>
+    To connect with an access token or a YouTube refresh token, use the <a href="<?= site_url('settings/connections?tab=setup') ?>#soc-token">App setup</a> tab.</span>
 </div>
+
 
 
 <div class="card" data-social-accounts>
@@ -89,9 +80,3 @@
         <?php endif; ?>
     </div>
 </div>
-</div>
-<?= $this->endSection() ?>
-
-<?= $this->section('scripts') ?>
-<script src="<?= base_url('assets/js/social.js') ?>"></script>
-<?= $this->endSection() ?>

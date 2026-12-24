@@ -105,7 +105,7 @@
                 <div class="mb-3">
                     <label class="form-label small mb-1">Post to</label>
                     <?php if ($accounts === []): ?>
-                        <div class="text-muted small">No accounts connected. <a href="<?= site_url('social/accounts') ?>">Connect an account</a> first.</div>
+                        <div class="text-muted small">No accounts connected. <a href="<?= site_url('settings/connections?tab=social') ?>">Connect an account</a> first.</div>
                     <?php endif; ?>
                     <?php foreach ($accounts as $acc): ?>
                         <div class="form-check">

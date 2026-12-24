@@ -274,7 +274,10 @@ class SocialPublishService
         }
 
         if ($this->staged !== null) {
-            $this->delivery->release($this->staged);
+            // Instagram may still be downloading it when we retry; purgeOld() removes it later.
+            if (empty($result['retry'])) {
+                $this->delivery->release($this->staged);
+            }
             $this->staged = null;
         }
 

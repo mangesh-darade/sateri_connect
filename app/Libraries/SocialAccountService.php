@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries;
 
 use App\Models\SocialAccountModel;
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -15,8 +16,7 @@ use Throwable;
  */
 class SocialAccountService
 {
-    private const API    = 'https://graph.facebook.com/v21.0';
-    private const SCOPES = 'pages_show_list,pages_manage_posts,pages_read_engagement,instagram_basic,instagram_content_publish';
+    private const SCOPES = 'pages_show_list,pages_manage_posts,pages_read_engagement,instagram_basic,instagram_content_publish,instagram_manage_insights';
 
     private SocialAccountModel $accounts;
     private EncryptionService $encryption;
@@ -39,11 +39,11 @@ class SocialAccountService
 
     public function authUrl(string $state): string
     {
-        return 'https://www.facebook.com/v21.0/dialog/oauth?' . http_build_query([
+        return 'https://www.facebook.com/' . MetaGraph::current() . '/dialog/oauth?' . http_build_query([
             'client_id'     => $this->appId(),
             'redirect_uri'  => $this->redirectUri(),
             'state'         => $state,
-            'scope'         => self::SCOPES,
+            'scope'         => $this->sharesLeadApp() ? FacebookLeadConnectService::LOGIN_SCOPES : self::SCOPES,
             'response_type' => 'code',
         ]);
     }
@@ -75,6 +75,10 @@ class SocialAccountService
                 'fb_exchange_token' => (string) $short['access_token'],
             ]);
             $userToken = (string) ($long['access_token'] ?? $short['access_token']);
+            if ($this->sharesLeadApp()) {
+                // Same Meta app as Ads and Lead Ads: those screens can use this login too.
+                (new FacebookLeadConnectService())->rememberLogin($userToken, false);
+            }
 
             // Page tokens obtained from a long-lived user token do not expire.
             $pages = $this->get('/me/accounts', [
@@ -87,21 +91,7 @@ class SocialAccountService
                 return $this->err(422, 'No Facebook Pages were found. Select at least one Page when Facebook asks.');
             }
 
-            $saved = 0;
-            foreach ($rows as $p) {
-                if (empty($p['id']) || empty($p['access_token'])) {
-                    continue;
-                }
-                $token = $this->encryption->encrypt((string) $p['access_token']);
-                $this->upsert('facebook', (string) $p['id'], (string) ($p['name'] ?? 'Facebook Page'), $token, $userId);
-                $saved++;
-                $ig = $p['instagram_business_account'] ?? null;
-                if (is_array($ig) && ! empty($ig['id'])) {
-                    // Instagram publishing uses the linked Page's token.
-                    $this->upsert('instagram', (string) $ig['id'], '@' . ($ig['username'] ?? $ig['id']), $token, $userId);
-                    $saved++;
-                }
-            }
+            $saved = $this->savePages($rows, $userId);
 
             log_activity('social_accounts_connected', 'social', 'Connected ' . $saved . ' social account(s)', ['count' => $saved]);
 
@@ -155,6 +145,64 @@ class SocialAccountService
         log_activity('social_accounts_connected', 'social', 'Connected ' . $saved . ' social account(s) with an access token', ['count' => $saved]);
 
         return ['ok' => true, 'status' => 200, 'message' => $saved . ' account(s) connected (' . ($page['name'] ?? 'Page') . ').', 'data' => ['count' => $saved]];
+    }
+
+    /**
+     * Add the Pages (and linked Instagram accounts) of a Facebook login made in Ads or Lead Ads.
+     *
+     * @return array<string, mixed>
+     */
+    public function connectFromUserToken(string $userToken, ?int $userId): array
+    {
+        try {
+            $pages = $this->get('/me/accounts', [
+                'fields'       => 'id,name,access_token,instagram_business_account{id,username}',
+                'limit'        => 100,
+                'access_token' => $userToken,
+            ]);
+            $saved = $this->savePages(is_array($pages['data'] ?? null) ? $pages['data'] : [], $userId);
+        } catch (Throwable $e) {
+            log_message('error', 'SocialAccountService::connectFromUserToken ' . $e::class);
+
+            return $this->err(502, 'Could not add the Facebook Pages to Social Scheduler.');
+        }
+        if ($saved > 0) {
+            log_activity('social_accounts_connected', 'social', 'Connected ' . $saved . ' social account(s) from the shared Facebook login', ['count' => $saved]);
+        }
+
+        return ['ok' => true, 'status' => 200, 'message' => $saved . ' account(s) connected.', 'data' => ['count' => $saved]];
+    }
+
+    /** True when Social Scheduler logs in with the same Meta app as Ads and Lead Ads. */
+    private function sharesLeadApp(): bool
+    {
+        $appId = $this->appId();
+
+        return $appId !== '' && $appId === (new FacebookLeadConnectService())->appId();
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows me/accounts rows with the Page token
+     */
+    private function savePages(array $rows, ?int $userId): int
+    {
+        $saved = 0;
+        foreach ($rows as $p) {
+            if (! is_array($p) || empty($p['id']) || empty($p['access_token'])) {
+                continue;
+            }
+            $token = $this->encryption->encrypt((string) $p['access_token']);
+            $this->upsert('facebook', (string) $p['id'], (string) ($p['name'] ?? 'Facebook Page'), $token, $userId);
+            $saved++;
+            $ig = $p['instagram_business_account'] ?? null;
+            if (is_array($ig) && ! empty($ig['id'])) {
+                // Instagram publishing uses the linked Page's token.
+                $this->upsert('instagram', (string) $ig['id'], '@' . ($ig['username'] ?? $ig['id']), $token, $userId);
+                $saved++;
+            }
+        }
+
+        return $saved;
     }
 
     /**
@@ -216,7 +264,7 @@ class SocialAccountService
     private function get(string $path, array $query): array
     {
         $client = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
-        $res    = $client->get(self::API . $path, ['query' => $query]);
+        $res    = $client->get(MetaGraph::base() . $path, ['query' => $query]);
         $body   = json_decode((string) $res->getBody(), true);
         if ($res->getStatusCode() >= 300 || ! is_array($body) || isset($body['error'])) {
             log_message('error', 'SocialAccountService::get ' . $path . ' http=' . $res->getStatusCode());

@@ -8,6 +8,7 @@ use App\Libraries\GoogleDriveService;
 use App\Libraries\SettingsService;
 use App\Libraries\SocialCredentials;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -22,6 +23,16 @@ class SocialSetup extends BaseController
             return $denied;
         }
 
+        return redirect()->to(site_url('settings/connections?tab=setup'));
+    }
+
+    /**
+     * Data for the App setup tab in Settings > Connections.
+     *
+     * @return array<string, mixed>
+     */
+    public static function viewData(): array
+    {
         $creds = new SocialCredentials();
         $drive = new GoogleDriveService();
         $last  = (string) (new SettingsService())->get('social_last_publish_at', '');
@@ -34,8 +45,7 @@ class SocialSetup extends BaseController
             $values[$name] = SocialCredentials::isSecret($name) ? '' : $creds->get($name);
         }
 
-        return view('social/setup', [
-            'pageTitle'    => 'Social Setup',
+        return [
             'values'       => $values,
             'saved'        => $saved,
             'ready'        => $creds->readiness(),
@@ -50,7 +60,7 @@ class SocialSetup extends BaseController
             'cronCommand'  => 'php ' . ROOTPATH . 'spark social:publish',
             'defaultPageId' => (string) env('social.metaPageId', ''),
             'hasSavedYouTubeToken' => (string) env('social.youtubeRefreshToken', '') !== '',
-        ]);
+        ];
     }
 
     public function save(): ResponseInterface
@@ -124,7 +134,7 @@ class SocialSetup extends BaseController
             }
             try {
                 $client = Services::curlrequest(['timeout' => 20, 'http_errors' => false], null, null, false);
-                $res    = $client->get('https://graph.facebook.com/v21.0/' . rawurlencode($id), ['query' => ['fields' => 'name', 'access_token' => $id . '|' . $secret]]);
+                $res    = $client->get(MetaGraph::base() . '/' . rawurlencode($id), ['query' => ['fields' => 'name', 'access_token' => $id . '|' . $secret]]);
                 $body   = json_decode((string) $res->getBody(), true);
             } catch (Throwable $e) {
                 log_message('error', 'SocialSetup::check meta ' . $e::class);

@@ -230,7 +230,7 @@ $fmtDur = static fn (int $s): string => intdiv($s, 60) . ':' . str_pad((string) 
                 <div class="mb-3">
                     <label class="form-label small mb-1">Post to</label>
                     <?php if ($accounts === []): ?>
-                        <div class="text-muted small">No accounts connected. <a href="<?= site_url('social/accounts') ?>">Connect an account</a> first.</div>
+                        <div class="text-muted small">No accounts connected. <a href="<?= site_url('settings/connections?tab=social') ?>">Connect an account</a> first.</div>
                     <?php endif; ?>
                     <?php foreach ($accounts as $acc): ?>
                         <?php if ($acc['status'] !== 'active') { continue; } ?>
@@ -293,7 +293,7 @@ $fmtDur = static fn (int $s): string => intdiv($s, 60) . ':' . str_pad((string) 
                         <div class="col-12 col-md-6"><button type="button" class="btn btn-outline-secondary btn-sm w-100" id="socAiAll"><i class="fas fa-wand-magic-sparkles me-1"></i> Write a caption for every file</button></div>
                     </div>
                     <?php if (empty($aiReady)): ?>
-                        <div class="alert alert-warning py-1 px-2 small mt-2 mb-0">The AI is not set up yet. <a href="<?= site_url('social/setup') ?>#soc-ai">Add its key on Social Setup</a> (Gemini uses the key in Settings &gt; AI).</div>
+                        <div class="alert alert-warning py-1 px-2 small mt-2 mb-0">The AI is not set up yet. <a href="<?= site_url('settings/connections?tab=setup') ?>#soc-ai">Add its key in Settings &gt; Connections &gt; App setup</a> (Gemini uses the key in Settings &gt; AI).</div>
                     <?php endif; ?>
                     <div class="form-text" id="socAiProgress">The AI looks at each file's preview and writes one caption per platform you ticked above. You can edit them before scheduling.</div>
                     <div class="soc-ai-review d-none mt-2" id="socAiReview"></div>

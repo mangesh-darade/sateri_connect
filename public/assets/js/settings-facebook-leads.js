@@ -12,7 +12,7 @@
 
     var appId = String($card.data('app-id') || '');
     var configId = String($card.data('config-id') || '');
-    var version = String($card.data('version') || 'v21.0');
+    var version = String($card.data('version') || 'v26.0');
     var $status = $card.find('.js-fb-status');
 
     // Same base as the other settings calls (tenant settings, or platform/clients/<key>/settings).

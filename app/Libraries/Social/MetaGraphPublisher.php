@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries\Social;
 
 use App\Libraries\MetaApiErrorMapper;
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -14,12 +15,9 @@ use Throwable;
  */
 abstract class MetaGraphPublisher implements SocialPublisherInterface
 {
-    protected string $graphBaseUrl = 'https://graph.facebook.com';
-    protected string $apiVersion   = 'v21.0';
-
     /**
      * @param array<string, mixed> $params
-     * @return array{ok: bool, status: int, body: array<string, mixed>, message: string, retry: bool}
+     * @return array{ok: bool, status: int, body: array<string, mixed>, message: string, retry: bool, code?: int}
      */
     protected function graph(string $method, string $path, string $token, array $params = []): array
     {
@@ -31,7 +29,7 @@ abstract class MetaGraphPublisher implements SocialPublisherInterface
             $options = ['headers' => ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json']];
             $options[$method === 'GET' ? 'query' : ($upload ? 'multipart' : 'form_params')] = $params;
 
-            $response = $client->request($method, $this->graphBaseUrl . '/' . $this->apiVersion . '/' . ltrim($path, '/'), $options);
+            $response = $client->request($method, MetaGraph::base() . '/' . ltrim($path, '/'), $options);
             $status   = $response->getStatusCode();
             $body     = json_decode((string) $response->getBody(), true);
             $body     = is_array($body) ? $body : [];
@@ -42,13 +40,15 @@ abstract class MetaGraphPublisher implements SocialPublisherInterface
 
             $err  = MetaApiErrorMapper::parseDecoded($body);
             $code = (int) ($err['code'] ?? 0);
-            log_message('error', static::class . '::graph failed path=' . $path . ' http=' . $status . ' code=' . $code);
+            log_message('error', static::class . '::graph failed path=' . $path . ' http=' . $status . ' code=' . $code
+                . ' subcode=' . ($err['subcode'] ?? '') . ' ' . mb_substr((string) $err['message'], 0, 300));
 
             return [
                 'ok'      => false,
                 'status'  => $status >= 400 ? $status : 502,
                 'body'    => [],
-                'message' => $this->friendlyMessage((string) ($err['message'] ?? ''), $status, $code),
+                'message' => $this->friendlyMessage((string) ($err['message'] ?? ''), $status, $code, (string) ($err['subcode'] ?? '')),
+                'code'    => $code,
                 // 1/2/4/17/32/613 are transient or rate limits; 5xx is Meta side. Auth, policy and bad media are final.
                 'retry'   => $status >= 500 || in_array($code, [1, 2, 4, 17, 32, 613], true),
             ];
@@ -60,9 +60,9 @@ abstract class MetaGraphPublisher implements SocialPublisherInterface
     }
 
     /**
-     * MetaApiErrorMapper words its messages for WhatsApp, so the common account errors are phrased for Facebook and Instagram here.
+     * The common account errors point to Social > Accounts here; everything else uses the Facebook / Instagram wording of MetaApiErrorMapper.
      */
-    private function friendlyMessage(string $raw, int $status, int $code): string
+    private function friendlyMessage(string $raw, int $status, int $code, string $subcode = ''): string
     {
         $lower = strtolower($raw);
         if ($status === 401 || $code === 190 || str_contains($lower, 'session has expired') || str_contains($lower, 'invalid oauth')) {
@@ -78,7 +78,7 @@ abstract class MetaGraphPublisher implements SocialPublisherInterface
             return 'Facebook / Instagram rate limit reached. It will be tried again shortly.';
         }
 
-        return MetaApiErrorMapper::humanize($raw, $status, $code);
+        return MetaApiErrorMapper::humanizePage($raw, $status, $code, $subcode);
     }
 
     /**
