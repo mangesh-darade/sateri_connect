@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -178,7 +179,7 @@ class BigDaddyDiscoverService
             return ['ok' => false, 'status' => 422, 'message' => 'Save the Meta access token first.'];
         }
         $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
-        $response = $client->request('GET', 'https://graph.facebook.com/v21.0/me/adaccounts', [
+        $response = $client->request('GET', MetaGraph::base() . '/me/adaccounts', [
             'headers' => ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'],
             'query'   => ['fields' => 'account_id,name', 'limit' => 100],
         ]);

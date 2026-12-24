@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Libraries;
 
 use Config\Database as DatabaseConfig;
+use Config\MetaGraph;
 use Config\Tenancy;
 use Throwable;
 
@@ -1370,7 +1371,7 @@ class MasterTenantRepository
         $configId   = '';
         $leadConfigId = '';
         $appSecret  = '';
-        $apiVersion = 'v25.0';
+        $apiVersion = 'v26.0';
         $source     = 'none';
         $webhookVerifyToken = '';
 
@@ -1384,7 +1385,7 @@ class MasterTenantRepository
                     $configId           = trim((string) ($own['config_id'] ?? ''));
                     $leadConfigId       = trim((string) ($own['lead_config_id'] ?? ''));
                     $appSecret          = trim($this->decryptSecret((string) ($own['app_secret'] ?? '')));
-                    $apiVersion         = trim((string) ($own['api_version'] ?? '')) ?: 'v25.0';
+                    $apiVersion         = trim((string) ($own['api_version'] ?? '')) ?: 'v26.0';
                     $webhookVerifyToken = trim((string) ($own['webhook_verify_token'] ?? ''));
                     if ($appId !== '' || $configId !== '') {
                         $source = 'platform-admin';
@@ -1395,7 +1396,7 @@ class MasterTenantRepository
                 $configId           = trim($this->getPlatformSetting('meta_tech_config_id'));
                 $leadConfigId       = trim($this->getPlatformSetting('meta_tech_lead_config_id'));
                 $appSecret          = trim($this->decryptSecret($this->getPlatformSetting('meta_tech_app_secret')));
-                $apiVersion         = trim($this->getPlatformSetting('meta_tech_api_version', 'v25.0')) ?: 'v25.0';
+                $apiVersion         = trim($this->getPlatformSetting('meta_tech_api_version', 'v26.0')) ?: 'v26.0';
                 $webhookVerifyToken = trim($this->getPlatformSetting('webhook_verify_token'));
                 if ($appId !== '' || $configId !== '') {
                     $source = 'platform';
@@ -1434,7 +1435,7 @@ class MasterTenantRepository
             'config_id'            => $configId,
             'lead_config_id'       => $leadConfigId,
             'app_secret'           => $appSecret,
-            'api_version'          => $apiVersion,
+            'api_version'          => MetaGraph::usable($apiVersion),
             'webhook_verify_token' => $webhookVerifyToken,
             'ready'                => $appId !== '' && $configId !== '' && $appSecret !== '',
             'source'               => $source,
@@ -1471,7 +1472,7 @@ class MasterTenantRepository
             'config_id'            => array_key_exists('config_id', $data) ? trim((string) $data['config_id']) : (string) ($current['config_id'] ?? ''),
             'lead_config_id'       => array_key_exists('lead_config_id', $data) ? trim((string) $data['lead_config_id']) : (string) ($current['lead_config_id'] ?? ''),
             'app_secret'           => $secret,
-            'api_version'          => array_key_exists('api_version', $data) ? (trim((string) $data['api_version']) ?: 'v25.0') : ((string) ($current['api_version'] ?? '') ?: 'v25.0'),
+            'api_version'          => array_key_exists('api_version', $data) ? (trim((string) $data['api_version']) ?: 'v26.0') : ((string) ($current['api_version'] ?? '') ?: 'v26.0'),
             'webhook_verify_token' => array_key_exists('webhook_verify_token', $data) ? trim((string) $data['webhook_verify_token']) : (string) ($current['webhook_verify_token'] ?? ''),
             'updated_at'           => $now,
         ];
@@ -1512,7 +1513,7 @@ class MasterTenantRepository
                         `config_id` VARCHAR(64) NOT NULL DEFAULT \'\',
                         `lead_config_id` VARCHAR(64) NOT NULL DEFAULT \'\',
                         `app_secret` TEXT NULL,
-                        `api_version` VARCHAR(20) NOT NULL DEFAULT \'v25.0\',
+                        `api_version` VARCHAR(20) NOT NULL DEFAULT \'v26.0\',
                         `webhook_verify_token` VARCHAR(191) NOT NULL DEFAULT \'\',
                         `created_at` DATETIME NULL,
                         `updated_at` DATETIME NULL,
@@ -1656,7 +1657,7 @@ class MasterTenantRepository
             'config_id'            => $configId,
             'lead_config_id'       => trim($this->getPlatformSetting('meta_tech_lead_config_id')),
             'app_secret'           => $secret,
-            'api_version'          => trim($this->getPlatformSetting('meta_tech_api_version', 'v25.0')) ?: 'v25.0',
+            'api_version'          => trim($this->getPlatformSetting('meta_tech_api_version', 'v26.0')) ?: 'v26.0',
             'webhook_verify_token' => trim($this->getPlatformSetting('webhook_verify_token')),
             'created_at'           => $now,
             'updated_at'           => $now,

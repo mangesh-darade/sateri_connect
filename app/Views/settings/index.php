@@ -271,7 +271,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                             <div id="panelMetaCreds" class="wp-creds <?= $isMeta ? '' : 'd-none' ?>" data-tone="meta">
                                 <div class="wp-creds-main">
                                     <?php
-                                    $embedded = $embeddedSignup ?? ['app_id' => '', 'config_id' => '', 'api_version' => 'v21.0', 'ready' => false, 'managed' => false];
+                                    $embedded = $embeddedSignup ?? ['app_id' => '', 'config_id' => '', 'api_version' => \Config\MetaGraph::current(), 'ready' => false, 'managed' => false];
                                     ?>
                                     <?php if (! empty($embedded['managed'])): ?>
                                         <div class="alert alert-light border py-2 px-3 small mb-3">
@@ -340,7 +340,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                     <div class="wp-field-grid wp-field-grid-3">
                                         <div class="wp-field">
                                             <label class="form-label">Graph API Version</label>
-                                            <input type="text" name="meta_api_version" id="meta_api_version" class="form-control" value="<?= $val($meta, 'api_version', 'v21.0') ?>" placeholder="v21.0">
+                                            <input type="text" name="meta_api_version" id="meta_api_version" class="form-control" value="<?= $val($meta, 'api_version', \Config\MetaGraph::current()) ?>" placeholder="<?= esc(\Config\MetaGraph::current()) ?>">
                                         </div>
                                         <div class="wp-field">
                                             <label class="form-label">Webhook Verify Token</label>
@@ -412,7 +412,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                             </div>
                         </section>
 
-                        <div class="border rounded p-3 mt-3" id="fbLeadConnect" data-app-id="<?= esc((string) ($fbLead['appId'] ?? '')) ?>" data-config-id="<?= esc((string) ($fbLead['configId'] ?? '')) ?>" data-version="<?= esc((string) ($fbLead['version'] ?? 'v21.0')) ?>" data-ads-management="<?= ! empty($fbLead['adsManagement']) ? '1' : '0' ?>">
+                        <div class="border rounded p-3 mt-3" id="fbLeadConnect" data-app-id="<?= esc((string) ($fbLead['appId'] ?? '')) ?>" data-config-id="<?= esc((string) ($fbLead['configId'] ?? '')) ?>" data-version="<?= esc((string) ($fbLead['version'] ?? \Config\MetaGraph::current())) ?>" data-ads-management="<?= ! empty($fbLead['adsManagement']) ? '1' : '0' ?>">
                             <p class="fw-semibold mb-1">Facebook Lead Ads</p>
                             <p class="small text-muted mb-2">Log in with Facebook and pick the Page. Every lead form on that Page (also forms created later) creates a contact automatically. No workflow needed.</p>
                             <button type="button" class="btn btn-wa btn-sm js-fb-login"><i class="fab fa-facebook me-1"></i> Login with Facebook</button>
@@ -1281,7 +1281,7 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                                 <div class="alert alert-info py-2 px-3 small mb-0">
                                                     <i class="fas fa-wand-magic-sparkles me-1"></i>
                                                     <strong>Want Claude for social posts?</strong> Claude (and OpenAI) for captions, Reel / video scripts and caption rewrites is set up on
-                                                    <a href="<?= site_url('social/setup#soc-ai') ?>">Social Setup &rarr; AI captions</a>.
+                                                    <a href="<?= site_url('settings/connections?tab=setup') . '#soc-ai' ?>">Settings &rarr; Connections &rarr; App setup</a>.
                                                     The auto-bot, suggested replies and summaries on this page use Gemini.
                                                 </div>
                                             </div>

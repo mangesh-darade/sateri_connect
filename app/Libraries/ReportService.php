@@ -205,9 +205,28 @@ class ReportService
         foreach ($found as $f) {
             $byAd[(string) $f['meta_ad_id']] = $f;
         }
+
+        // Campaign builder ads are in ad_creatives. Spend is kept per campaign, not per ad, so only the
+        // campaign name is added for them (the spend of the whole campaign would overstate one ad).
+        $names = [];
+        if ($db->fieldExists('meta_ad_id', 'ad_creatives')) {
+            $builderAds = $db->query(
+                'SELECT a.meta_ad_id, c.name
+                   FROM ad_creatives a
+                   JOIN ad_campaigns c ON c.id = a.campaign_id
+                  WHERE c.is_mock = 0 AND a.meta_ad_id IN (' . implode(',', array_fill(0, count($rows), '?')) . ')',
+                array_column($rows, 'ad_id')
+            )->getResultArray();
+            foreach ($builderAds as $b) {
+                $names[(string) $b['meta_ad_id']] = (string) $b['name'];
+            }
+        }
         foreach ($rows as &$r) {
             $f = $byAd[$r['ad_id']] ?? null;
             if ($f === null) {
+                if (isset($names[$r['ad_id']])) {
+                    $r['campaign'] = $names[$r['ad_id']];
+                }
                 continue;
             }
             $r['campaign']    = (string) $f['name'];

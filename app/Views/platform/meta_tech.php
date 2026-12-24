@@ -34,7 +34,7 @@ $ownsAllClients = ! empty($ownsAllClients);
             <div>
                 <div style="font-size:0.75rem;text-transform:uppercase;color:var(--pf-muted);font-weight:600">Graph API</div>
                 <div style="font-weight:700;font-size:0.95rem;color:var(--pf-ink)">
-                    <?= esc($tech['api_version'] ?? 'v25.0') ?>
+                    <?= esc($tech['api_version'] ?? 'v26.0') ?>
                 </div>
             </div>
             <div>
@@ -96,7 +96,7 @@ $ownsAllClients = ! empty($ownsAllClients);
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
                     <div>
                         <label class="platform-label">Graph API Version</label>
-                        <input class="platform-input" type="text" name="api_version" value="<?= esc((string) ($tech['api_version'] ?? 'v25.0')) ?>" placeholder="v25.0">
+                        <input class="platform-input" type="text" name="api_version" value="<?= esc((string) ($tech['api_version'] ?? 'v26.0')) ?>" placeholder="v26.0">
                     </div>
                     <div>
                         <label class="platform-label">Webhook Verify Token</label>
@@ -205,7 +205,7 @@ $ownsAllClients = ! empty($ownsAllClients);
     <section class="platform-card" style="padding:1.5rem" id="platformEmbeddedSignup"
              data-app-id="<?= esc((string) ($tech['app_id'] ?? '')) ?>"
              data-config-id="<?= esc((string) ($tech['config_id'] ?? '')) ?>"
-             data-api-version="<?= esc((string) ($tech['api_version'] ?? 'v25.0')) ?>"
+             data-api-version="<?= esc((string) ($tech['api_version'] ?? 'v26.0')) ?>"
              data-ready="<?= $ready ? '1' : '0' ?>"
              data-csrf-name="<?= esc(csrf_token()) ?>"
              data-csrf-hash="<?= esc(csrf_hash()) ?>"
@@ -408,7 +408,7 @@ if (metaTestBtn) metaTestBtn.addEventListener('click', function() {
     if (!box) return;
     var appId = (box.getAttribute('data-app-id') || '').trim();
     var configId = (box.getAttribute('data-config-id') || '').trim();
-    var apiVersion = (box.getAttribute('data-api-version') || 'v25.0').trim() || 'v25.0';
+    var apiVersion = (box.getAttribute('data-api-version') || 'v26.0').trim() || 'v26.0';
     var ready = box.getAttribute('data-ready') === '1';
     var csrfName = box.getAttribute('data-csrf-name') || '';
     var csrfHash = box.getAttribute('data-csrf-hash') || '';

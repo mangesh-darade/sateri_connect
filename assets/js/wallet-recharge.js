@@ -139,7 +139,7 @@
             currency: d.currency,
             name: d.name,
             description: 'WhatsApp wallet recharge',
-            theme: { color: '#e11d48' },
+            theme: { color: '#1a5f66' },
             handler: verify,
             modal: {
                 ondismiss: function () {

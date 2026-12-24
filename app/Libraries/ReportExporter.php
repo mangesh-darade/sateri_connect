@@ -58,6 +58,16 @@ final class ReportExporter
                 ->setBody("\xEF\xBB\xBF" . $csv);
         }
 
+        // Excel reads the HTML file as a sheet, so a cell starting with = would run as a formula
+        if ($format === 'excel') {
+            foreach ($rows as $i => $r) {
+                $rows[$i] = array_map([self::class, 'safe'], $r);
+            }
+            foreach ($footer as $i => $r) {
+                $footer[$i] = array_map([self::class, 'safe'], $r);
+            }
+        }
+
         $app  = (string) service('settingsService')->get('app_name', 'Sateri Connect');
         $html = self::html($app, $title, $headers, $rows, $footer, $meta, $format === 'pdf');
 
@@ -78,7 +88,7 @@ final class ReportExporter
     {
         $s = (string) ($v ?? '');
 
-        return preg_match('/^[=+\-@\t\r]/', $s) === 1 && ! is_numeric($s) ? "'" . $s : $s;
+        return preg_match('/^[=+\-@\t\r]/', $s) === 1 && $s !== '-' && ! is_numeric($s) ? "'" . $s : $s;
     }
 
     private static function html(string $app, string $title, array $headers, array $rows, array $footer, array $meta, bool $print): string

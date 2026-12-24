@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use Config\MetaGraph;
 use Config\Services;
 use Config\WhatsApp as WhatsAppConfig;
 use Throwable;
@@ -82,7 +83,7 @@ class PlatformOtpService
                 ];
             } else {
                 $phoneId    = trim($this->repo->getPlatformSetting('otp_wa_phone_number_id'));
-                $apiVersion = trim($this->repo->getPlatformSetting('meta_tech_api_version', 'v25.0')) ?: 'v25.0';
+                $apiVersion = MetaGraph::usable($this->repo->getPlatformSetting('meta_tech_api_version', 'v26.0'));
                 $url        = 'https://graph.facebook.com/' . $apiVersion . '/' . rawurlencode($phoneId) . '/messages';
                 $headers    = ['Authorization' => 'Bearer ' . trim($this->repo->getPlatformSecret('otp_wa_token'))];
                 $json       = [

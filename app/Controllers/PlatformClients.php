@@ -263,7 +263,7 @@ class PlatformClients extends BaseController
                 'config_id'            => (string) $this->request->getPost('config_id'),
                 'lead_config_id'       => $leadConfigId,
                 'app_secret'           => (string) $this->request->getPost('app_secret'),
-                'api_version'          => (string) ($this->request->getPost('api_version') ?: 'v25.0'),
+                'api_version'          => (string) ($this->request->getPost('api_version') ?: 'v26.0'),
                 'webhook_verify_token' => (string) $this->request->getPost('webhook_verify_token'),
             ], $adminId);
         } catch (\Throwable $e) {
@@ -289,7 +289,7 @@ class PlatformClients extends BaseController
         $appId      = trim((string) ($this->request->getPost('app_id') ?: ($tech['app_id'] ?? '')));
         $appSecret  = trim((string) ($this->request->getPost('app_secret') ?: ''));
         $configId   = trim((string) ($this->request->getPost('config_id') ?: ($tech['config_id'] ?? '')));
-        $apiVersion = trim((string) ($this->request->getPost('api_version') ?: ($tech['api_version'] ?? 'v25.0'))) ?: 'v25.0';
+        $apiVersion = trim((string) ($this->request->getPost('api_version') ?: ($tech['api_version'] ?? 'v26.0'))) ?: 'v26.0';
 
         // If secret was not re-typed in form, fall back to decrypted stored secret
         if ($appSecret === '' || str_contains($appSecret, '•')) {
@@ -306,7 +306,7 @@ class PlatformClients extends BaseController
         if (preg_match('/^\d{5,32}$/', $appId) !== 1 || preg_match('/^v\d{1,2}\.\d{1,2}$/', $apiVersion) !== 1) {
             return $this->response->setStatusCode(422)->setJSON([
                 'status'  => 'error',
-                'message' => 'App ID must be numeric and API version must look like v25.0.',
+                'message' => 'App ID must be numeric and API version must look like v26.0.',
             ]);
         }
 

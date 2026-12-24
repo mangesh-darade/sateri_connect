@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Libraries;
 
+use Config\MetaGraph;
 use Config\Services;
 use Throwable;
 
@@ -14,7 +15,6 @@ use Throwable;
  */
 class BigDaddyService
 {
-    private const GRAPH = 'https://graph.facebook.com/v21.0';
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
     /** Connection key => connector class. A connector class that does not exist yet is skipped. */
@@ -678,7 +678,7 @@ class BigDaddyService
             $query['breakdowns'] = 'publisher_platform';
         }
         $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
-        $response = $client->request('GET', self::GRAPH . '/act_' . $this->value('meta_ads', 'ad_account_id') . '/insights', [
+        $response = $client->request('GET', MetaGraph::base() . '/act_' . $this->value('meta_ads', 'ad_account_id') . '/insights', [
             'headers' => ['Authorization' => 'Bearer ' . $this->value('meta_ads', 'access_token'), 'Accept' => 'application/json'],
             'query'   => $query,
         ]);
@@ -1034,7 +1034,7 @@ class BigDaddyService
     private function testMetaAds(int $days): array
     {
         $client   = Services::curlrequest(['timeout' => 30, 'http_errors' => false], null, null, false);
-        $response = $client->request('GET', self::GRAPH . '/act_' . $this->value('meta_ads', 'ad_account_id') . '/insights', [
+        $response = $client->request('GET', MetaGraph::base() . '/act_' . $this->value('meta_ads', 'ad_account_id') . '/insights', [
             'headers' => ['Authorization' => 'Bearer ' . $this->value('meta_ads', 'access_token'), 'Accept' => 'application/json'],
             'query'   => ['time_range' => json_encode(['since' => date('Y-m-d', strtotime('-' . $days . ' days')), 'until' => date('Y-m-d')]), 'fields' => 'spend,impressions,clicks'],
         ]);

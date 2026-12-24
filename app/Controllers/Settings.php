@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Libraries\ActivityLogger;
 use App\Libraries\TimeZoneOptions;
 use CodeIgniter\HTTP\ResponseInterface;
+use Config\MetaGraph;
 use Config\Services;
 
 /**
@@ -451,7 +452,7 @@ class Settings extends BaseController
                     'waba_id'                 => trim((string) $this->request->getPost('meta_waba_id')),
                     'app_id'                  => trim((string) $this->request->getPost('meta_app_id')),
                     'embedded_config_id'      => trim((string) $this->request->getPost('meta_embedded_config_id')),
-                    'api_version'             => trim((string) $this->request->getPost('meta_api_version')) ?: 'v21.0',
+                    'api_version'             => MetaGraph::usable((string) $this->request->getPost('meta_api_version')),
                     'verify_token'            => $this->request->getPost('meta_webhook_verify_token'),
                     'page_id'                 => trim((string) $this->request->getPost('meta_page_id')),
                     'instagram_account_id'    => trim((string) $this->request->getPost('meta_instagram_account_id')),

@@ -85,6 +85,7 @@ class InsightsController extends BaseV1Controller
             'daily_budget_minor' => (int) round($budget * 100),
             'starts_at'          => $starts,
             'ends_at'            => $ends,
+            'post_id'            => (string) ($in['post_id'] ?? ''),
             'brief'              => ['title' => (string) ($page['title'] ?? ''), 'language' => (string) ($in['language'] ?? ''), 'city' => (string) ($in['city'] ?? '')],
         ], $plan['data'], $this->currentUserId());
         if (! $saved['ok']) {
