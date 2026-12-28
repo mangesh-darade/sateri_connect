@@ -233,7 +233,7 @@ class Webhooks extends Controller
 
             // On the shared host a payload we cannot route must never land in whatever tenant happens to be loaded.
             if (! $routed && $this->isSharedPortalRequest()) {
-                log_message('warning', 'Webhook entry dropped: no tenant routes to phone_number_id/page of this payload.');
+                $this->logRefused('no client found for this number or page', $shard);
 
                 return 'skipped';
             }
@@ -246,12 +246,14 @@ class Webhooks extends Controller
         $matchedProvider = $validator->matchSignatureProvider($rawBody, $signatureOrNull, $phoneNumberId);
         $valid           = $matchedProvider !== null;
 
+        $keyState = 'no key';
         // External callback URL carries ?key=... of the routed client. WhatsApp payloads only.
         $urlKey = $this->request->getGet('key');
-        if (! $valid && is_string($urlKey) && $urlKey !== '' && $validator->matchesExternalUrlKey($urlKey)) {
-            $valid = $validator->externalPayloadAllowed($shard);
-            if (! $valid) {
-                log_message('warning', 'Webhook with a valid URL key refused: only WhatsApp messages for the saved External number are accepted.');
+        if (! $valid && is_string($urlKey) && $urlKey !== '') {
+            $keyState = 'wrong key for this client';
+            if ($validator->matchesExternalUrlKey($urlKey)) {
+                $valid    = $validator->externalPayloadAllowed($shard);
+                $keyState = 'key ok, but not a WhatsApp message for the saved External number';
             }
         }
 
@@ -260,6 +262,8 @@ class Webhooks extends Controller
             $allowUnsigned = true;
         }
         if (! $valid && ! $allowUnsigned) {
+            $this->logRefused('no valid signature, ' . $keyState, $shard);
+
             return 'rejected';
         }
 
@@ -296,6 +300,45 @@ class Webhooks extends Controller
         }
 
         return 'accepted';
+    }
+
+    /**
+     * Why an incoming webhook was not processed. Error level, so production keeps it. Only field
+     * names are written, never values (no phone numbers, message text or keys).
+     *
+     * @param array<string, mixed> $shard
+     */
+    protected function logRefused(string $reason, array $shard): void
+    {
+        log_message('error', 'Webhook not processed: {reason}. Signature header: {sig}. Content type: {type}. Fields: {fields}', [
+            'reason' => $reason,
+            'sig'    => $this->request->getHeaderLine('X-Hub-Signature-256') !== '' ? 'present' : 'missing',
+            'type'   => substr($this->request->getHeaderLine('Content-Type'), 0, 60),
+            'fields' => substr(implode(', ', $this->fieldNames($shard)), 0, 800),
+        ]);
+    }
+
+    /**
+     * @param array<mixed> $data
+     *
+     * @return list<string>
+     */
+    protected function fieldNames(array $data, string $prefix = ''): array
+    {
+        $names = [];
+        foreach ($data as $key => $value) {
+            $name = $prefix;
+            if (! is_int($key)) {
+                $clean   = preg_match('/^[A-Za-z_]{1,40}$/', $key) === 1 ? $key : '?';
+                $name    = $prefix === '' ? $clean : $prefix . '.' . $clean;
+                $names[] = $name;
+            }
+            if (is_array($value) && substr_count($name, '.') < 5) {
+                $names = array_merge($names, $this->fieldNames($value, $name));
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 
     /**
