@@ -137,17 +137,20 @@ class DashboardStats
         $i       = 0;
         foreach ($ranges as [$from, $to]) {
             $in = $this->rangeSql($db, $from, $to);
-            $logSel[]    = "SUM(CASE WHEN {$in} AND status = 'sent' THEN 1 ELSE 0 END) AS s{$i}";
-            $logSel[]    = "SUM(CASE WHEN {$in} AND status = 'failed' THEN 1 ELSE 0 END) AS f{$i}";
-            $logSel[]    = "SUM(CASE WHEN {$in} AND open_count > 0 THEN 1 ELSE 0 END) AS o{$i}";
-            $logSel[]    = "SUM(CASE WHEN {$in} AND click_count > 0 THEN 1 ELSE 0 END) AS c{$i}";
+            // Same per-recipient sums as EmailLogModel::summary(), limited to this range.
+            $logSel[]    = str_replace('CASE WHEN ', "CASE WHEN NOT ({$in}) THEN 0 WHEN ", EmailLogModel::SUM_SENT) . " AS s{$i}";
+            $logSel[]    = str_replace('CASE WHEN ', "CASE WHEN NOT ({$in}) THEN 0 WHEN ", EmailLogModel::SUM_FAILED) . " AS f{$i}";
+            $logSel[]    = str_replace('CASE WHEN ', "CASE WHEN NOT ({$in}) THEN 0 WHEN ", EmailLogModel::SUM_OPENED) . " AS o{$i}";
+            $logSel[]    = str_replace('CASE WHEN ', "CASE WHEN NOT ({$in}) THEN 0 WHEN ", EmailLogModel::SUM_CLICKED) . " AS c{$i}";
             $bounceSel[] = "SUM(CASE WHEN {$in} THEN 1 ELSE 0 END) AS b{$i}";
             $i++;
         }
 
         $log = $bounce = [];
         try {
-            $log = $db->table('email_logs')->select(implode(', ', $logSel), false)->get()->getRowArray() ?? [];
+            $logs = $db->table('email_logs')->select(implode(', ', $logSel), false);
+            model(EmailLogModel::class)->joinRecipientCounts($logs);
+            $log = $logs->get()->getRowArray() ?? [];
             $bounce = $db->table('email_recipient_events')
                 ->select(implode(', ', $bounceSel), false)
                 ->where('event_type', EmailRecipientEventModel::TYPE_BOUNCE)

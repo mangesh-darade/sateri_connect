@@ -718,15 +718,15 @@ class ReportService
         $daySql = "DATE(CONVERT_TZ(created_at, '+00:00', " . db_connect()->escape($offset) . '))';
 
         $builder = db_connect()->table('email_logs')
-            ->select("
-                {$daySql} AS day,
-                SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued
-            ", false)
+            ->select(
+                "{$daySql} AS day, " . EmailLogModel::SUM_SENT . ' AS sent, ' . EmailLogModel::SUM_FAILED . " AS failed,
+                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued",
+                false
+            )
             ->where('created_at >=', $fromUtc)
             ->where('created_at <=', $toUtc)
             ->groupBy('day');
+        model(EmailLogModel::class)->joinRecipientCounts($builder);
 
         $this->applyEmailCampaignFilter($builder, $campaignId);
 
@@ -756,18 +756,19 @@ class ReportService
         }
 
         $builder = db_connect()->table('email_logs')
-            ->select("
-                html_campaign_id,
-                SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count,
-                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued_count,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
-                SUM(CASE WHEN open_count > 0 THEN 1 ELSE 0 END) AS opened_count,
-                SUM(CASE WHEN click_count > 0 THEN 1 ELSE 0 END) AS clicked_count
-            ", false)
+            ->select(
+                'html_campaign_id, ' . EmailLogModel::SUM_SENT . ' AS sent_count, '
+                . "SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued_count, "
+                . EmailLogModel::SUM_FAILED . ' AS failed_count, '
+                . EmailLogModel::SUM_OPENED . ' AS opened_count, '
+                . EmailLogModel::SUM_CLICKED . ' AS clicked_count',
+                false
+            )
             ->where('created_at >=', $fromUtc)
             ->where('created_at <=', $toUtc)
             ->where('html_campaign_id >', 0)
             ->groupBy('html_campaign_id');
+        model(EmailLogModel::class)->joinRecipientCounts($builder);
 
         if ($campaignId !== null && $campaignId > 0) {
             $builder->where('html_campaign_id', $campaignId);
@@ -916,19 +917,27 @@ class ReportService
      */
     public function emailCampaignTable(string $fromUtc, string $toUtc, ?int $campaignId): BaseBuilder
     {
+        // The campaign table also has a status column, so the log columns carry the alias here.
+        $sums = str_replace(
+            ['status =', 'open_count', 'click_count'],
+            ['l.status =', 'l.open_count', 'l.click_count'],
+            [EmailLogModel::SUM_SENT, EmailLogModel::SUM_FAILED, EmailLogModel::SUM_OPENED, EmailLogModel::SUM_CLICKED]
+        );
+
         $inner = db_connect()->table('email_logs l')
             ->select("COALESCE(l.html_campaign_id, 0) AS id,
                 CASE WHEN COALESCE(l.html_campaign_id, 0) = 0 THEN 'Single, bulk, and drip'
                      ELSE COALESCE(NULLIF(TRIM(MAX(h.name)), ''), NULLIF(TRIM(MAX(h.subject)), ''), CONCAT('Campaign #', l.html_campaign_id)) END AS name,
-                SUM(CASE WHEN l.status = 'sent' THEN 1 ELSE 0 END) AS sent_count,
+                {$sums[0]} AS sent_count,
                 SUM(CASE WHEN l.status = 'queued' THEN 1 ELSE 0 END) AS queued_count,
-                SUM(CASE WHEN l.status = 'failed' THEN 1 ELSE 0 END) AS failed_count,
-                SUM(CASE WHEN l.open_count > 0 THEN 1 ELSE 0 END) AS opened_count,
-                SUM(CASE WHEN l.click_count > 0 THEN 1 ELSE 0 END) AS clicked_count", false)
+                {$sums[1]} AS failed_count,
+                {$sums[2]} AS opened_count,
+                {$sums[3]} AS clicked_count", false)
             ->join('email_html_campaigns h', 'h.id = l.html_campaign_id', 'left')
             ->where('l.created_at >=', $fromUtc)
             ->where('l.created_at <=', $toUtc)
             ->groupBy('COALESCE(l.html_campaign_id, 0)', false);
+        model(EmailLogModel::class)->joinRecipientCounts($inner, 'l');
         if ($campaignId !== null && $campaignId > 0) {
             $inner->where('l.html_campaign_id', $campaignId);
         }
@@ -1178,16 +1187,15 @@ class ReportService
         }
 
         $builder = db_connect()->table('email_logs')
-            ->select("
-                SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued,
-                SUM(CASE WHEN open_count > 0 THEN 1 ELSE 0 END) AS opened,
-                SUM(CASE WHEN click_count > 0 THEN 1 ELSE 0 END) AS clicked,
-                COUNT(*) AS total
-            ", false)
+            ->select(
+                EmailLogModel::SUM_SENT . ' AS sent, ' . EmailLogModel::SUM_FAILED . " AS failed,
+                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued, "
+                . EmailLogModel::SUM_OPENED . ' AS opened, ' . EmailLogModel::SUM_CLICKED . ' AS clicked',
+                false
+            )
             ->where('created_at >=', $fromUtc)
             ->where('created_at <=', $toUtc);
+        model(EmailLogModel::class)->joinRecipientCounts($builder);
 
         if ($onlyWithoutCampaign) {
             $builder->groupStart()
@@ -1204,7 +1212,7 @@ class ReportService
             'sent'    => (int) ($row['sent'] ?? 0),
             'failed'  => (int) ($row['failed'] ?? 0),
             'queued'  => (int) ($row['queued'] ?? 0),
-            'total'   => (int) ($row['total'] ?? 0),
+            'total'   => (int) ($row['sent'] ?? 0) + (int) ($row['failed'] ?? 0) + (int) ($row['queued'] ?? 0),
             'opened'  => (int) ($row['opened'] ?? 0),
             'clicked' => (int) ($row['clicked'] ?? 0),
         ];

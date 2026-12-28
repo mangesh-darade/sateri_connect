@@ -217,9 +217,12 @@ class Campaigns extends BaseController
 
         // Engagement totals come from one aggregate query over every log row (no row cap).
         $agg = db_connect()->table('email_logs')
-            ->select('SUM(open_count) AS opens, SUM(click_count) AS clicks, SUM(open_count > 0) AS u_opens, SUM(click_count > 0) AS u_clicks', false)
-            ->where('html_campaign_id', $id)
-            ->get()->getRowArray() ?: [];
+            ->select('SUM(open_count) AS opens, SUM(click_count) AS clicks, '
+                . \App\Models\EmailLogModel::SUM_OPENED . ' AS u_opens, '
+                . \App\Models\EmailLogModel::SUM_CLICKED . ' AS u_clicks', false)
+            ->where('html_campaign_id', $id);
+        model(\App\Models\EmailLogModel::class)->joinRecipientCounts($agg);
+        $agg = $agg->get()->getRowArray() ?: [];
 
         $sentCount   = (int) ($campaign['sent_count'] ?? 0);
         $failedCount = (int) ($campaign['failed_count'] ?? 0);
@@ -1549,6 +1552,8 @@ class Campaigns extends BaseController
 
         $contacts = [];
         $logs     = [];
+        $events   = [];
+        $tracked  = false;
         if ($page !== []) {
             foreach (db_connect()->table('contacts')->select('name, email, mobile')->where('deleted_at', null)->whereIn('email', $page)->get()->getResultArray() as $c) {
                 $contacts[strtolower(trim((string) $c['email']))] ??= $c;
@@ -1556,6 +1561,28 @@ class Campaigns extends BaseController
             foreach (db_connect()->table('email_logs')->select('to_email, status, open_count, click_count')
                 ->where('html_campaign_id', $id)->whereIn('to_email', $page)->orderBy('id', 'DESC')->get()->getResultArray() as $l) {
                 $logs[strtolower(trim((string) $l['to_email']))] ??= $l;
+            }
+
+            // A campaign log holds many addresses, so who opened is read from the per-recipient events.
+            $db = db_connect();
+            if ($db->tableExists('email_recipient_events')) {
+                $eventTable = $db->prefixTable('email_recipient_events');
+                $logTable   = $db->prefixTable('email_logs');
+                $tracked    = $db->table('email_recipient_events')
+                    ->join('email_logs', "{$logTable}.id = {$eventTable}.log_id", '', false)
+                    ->where('email_logs.html_campaign_id', $id)
+                    ->countAllResults() > 0;
+                $rows = $db->table('email_recipient_events')
+                    ->select("{$eventTable}.email, event_type, event_count", false)
+                    ->join('email_logs', "{$logTable}.id = {$eventTable}.log_id", '', false)
+                    ->where('email_logs.html_campaign_id', $id)
+                    ->whereIn("{$eventTable}.email", $page)
+                    ->get()->getResultArray();
+                foreach ($rows as $r) {
+                    $email = strtolower((string) $r['email']);
+                    $type  = (string) $r['event_type'];
+                    $events[$email][$type] = ($events[$email][$type] ?? 0) + (int) $r['event_count'];
+                }
             }
         }
 
@@ -1567,13 +1594,29 @@ class Campaigns extends BaseController
             if ($log !== null && ! empty($log['status'])) {
                 $status = (string) $log['status'];
             }
+            $opens  = $log !== null ? (int) ($log['open_count'] ?? 0) : 0;
+            $clicks = $log !== null ? (int) ($log['click_count'] ?? 0) : 0;
+            if ($tracked) {
+                $mine   = $events[$email] ?? [];
+                $opens  = $mine['open'] ?? 0;
+                $clicks = $mine['click'] ?? 0;
+                if (isset($mine['bounce'])) {
+                    $status = 'bounced';
+                } elseif (isset($mine['failed'])) {
+                    $status = 'failed';
+                } elseif (isset($mine['sent'])) {
+                    $status = 'sent';
+                } elseif ($campStatus === 'sent') {
+                    $status = 'skipped'; // on the list but not mailed, e.g. unsubscribed or bounced earlier
+                }
+            }
             $data[] = [
                 'email'        => $email,
                 'name'         => (string) ($contacts[$email]['name'] ?? ''),
                 'mobile'       => (string) ($contacts[$email]['mobile'] ?? ''),
                 'status_badge' => view('partials/status_badge', ['status' => $status]),
-                'opens'        => $log !== null ? (int) ($log['open_count'] ?? 0) : 0,
-                'clicks'       => $log !== null ? (int) ($log['click_count'] ?? 0) : 0,
+                'opens'        => $opens,
+                'clicks'       => $clicks,
             ];
         }
 

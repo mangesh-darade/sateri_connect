@@ -96,20 +96,51 @@ class EmailLogModel extends Model
         ], true);
     }
 
+    /*
+     * One send log can hold many recipients, so email numbers are counted per recipient from
+     * email_recipient_events. A log with no recipient rows (old sends) still counts as one email.
+     * Use these sums only on a query that went through joinRecipientCounts().
+     */
+    private const TRACKED = 'COALESCE(rc.n_sent, 0) + COALESCE(rc.n_failed, 0) > 0';
+
+    public const SUM_SENT    = 'SUM(CASE WHEN ' . self::TRACKED . " THEN rc.n_sent WHEN status = 'sent' THEN 1 ELSE 0 END)";
+    public const SUM_FAILED  = 'SUM(CASE WHEN ' . self::TRACKED . " THEN rc.n_failed WHEN status = 'failed' THEN 1 ELSE 0 END)";
+    public const SUM_OPENED  = 'SUM(CASE WHEN rc.n_open > 0 THEN rc.n_open WHEN open_count > 0 THEN 1 ELSE 0 END)';
+    public const SUM_CLICKED = 'SUM(CASE WHEN rc.n_click > 0 THEN rc.n_click WHEN click_count > 0 THEN 1 ELSE 0 END)';
+
+    public function joinRecipientCounts($builder, ?string $alias = null): void
+    {
+        $events = $this->db->prefixTable('email_recipient_events');
+
+        $counts = "SELECT log_id, SUM(event_type = 'sent') AS n_sent, SUM(event_type = 'failed') AS n_failed,"
+            . " SUM(event_type = 'open') AS n_open, SUM(event_type = 'click') AS n_click"
+            . " FROM {$events} GROUP BY log_id";
+        // A client without the recipient table yet keeps the old one-per-log numbers.
+        if (! $this->db->tableExists('email_recipient_events')) {
+            $counts = 'SELECT 0 AS log_id, 0 AS n_sent, 0 AS n_failed, 0 AS n_open, 0 AS n_click';
+        }
+
+        $builder->join(
+            "({$counts}) rc",
+            'rc.log_id = ' . ($alias ?? $this->db->prefixTable($this->table)) . '.id',
+            'left',
+            false
+        );
+    }
+
     /**
      * @return array{sent:int,failed:int,queued:int,total:int,opened:int,clicked:int,open_rate:float,click_rate:float}
      */
     public function summary(?string $from = null, ?string $to = null): array
     {
         $builder = $this->db->table($this->table)
-            ->select("
-                SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued,
-                SUM(CASE WHEN open_count > 0 THEN 1 ELSE 0 END) AS opened,
-                SUM(CASE WHEN click_count > 0 THEN 1 ELSE 0 END) AS clicked,
-                COUNT(*) AS total
-            ", false);
+            ->select(
+                self::SUM_SENT . ' AS sent, ' . self::SUM_FAILED . " AS failed,
+                SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued, "
+                . self::SUM_OPENED . ' AS opened, ' . self::SUM_CLICKED . ' AS clicked',
+                false
+            );
+        $this->joinRecipientCounts($builder);
 
         if ($from !== null && $from !== '') {
             $builder->where('created_at >=', $from);
@@ -127,7 +158,7 @@ class EmailLogModel extends Model
             'sent'       => $sent,
             'failed'     => (int) ($row['failed'] ?? 0),
             'queued'     => (int) ($row['queued'] ?? 0),
-            'total'      => (int) ($row['total'] ?? 0),
+            'total'      => $sent + (int) ($row['failed'] ?? 0) + (int) ($row['queued'] ?? 0),
             'opened'     => $opened,
             'clicked'    => $clicked,
             'open_rate'  => $sent > 0 ? round(($opened / $sent) * 100, 1) : 0.0,

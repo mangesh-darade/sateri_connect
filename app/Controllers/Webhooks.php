@@ -310,7 +310,21 @@ class Webhooks extends Controller
      */
     protected function logRefused(string $reason, array $shard): void
     {
-        log_message('error', 'Webhook not processed: {reason}. Signature header: {sig}. Content type: {type}. Fields: {fields}', [
+        $secret = '';
+        $saved  = '';
+        try {
+            $settings = service('settingsService');
+            $secret   = (string) $settings->get('cheerio_webhook_secret', '');
+            $saved    = preg_replace('/\D+/', '', (string) $settings->get('cheerio_display_phone', ''));
+        } catch (Throwable $e) {
+            // No client database loaded: the log line is still written.
+        }
+        $received = preg_replace('/\D+/', '', $this->extractDisplayPhone($shard));
+
+        log_message('error', 'Webhook not processed: {reason}. Client: {client}. Webhook secret saved: {secret}. External number matches: {number}. Signature header: {sig}. Content type: {type}. Fields: {fields}', [
+            'client' => (string) \App\Libraries\TenantContext::get() !== '' ? \App\Libraries\TenantContext::get() : 'none',
+            'secret' => $secret !== '' ? 'yes' : 'no',
+            'number' => $saved !== '' && $saved === $received ? 'yes' : 'no',
             'reason' => $reason,
             'sig'    => $this->request->getHeaderLine('X-Hub-Signature-256') !== '' ? 'present' : 'missing',
             'type'   => substr($this->request->getHeaderLine('Content-Type'), 0, 60),
