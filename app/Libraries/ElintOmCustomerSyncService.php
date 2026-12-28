@@ -100,6 +100,25 @@ class ElintOmCustomerSyncService
     }
 
     /**
+     * Remove this client's ElintOm connection. Contacts already synced stay.
+     */
+    public function disconnect(): bool
+    {
+        $tenant_key = (string) TenantContext::get();
+        if ($tenant_key !== '' && MasterTenantRepository::masterConfigured()) {
+            // Empty URL and key drop only this client's own claim.
+            if (! (new MasterTenantRepository())->claimElintOm($tenant_key, '', '')) {
+                return false;
+            }
+        }
+
+        $this->settings->set('elintom_base_url', '', 'elintom', false);
+        $this->settings->set('elintom_api_private_key', '', 'elintom', true);
+
+        return true;
+    }
+
+    /**
      * One ElintOm (domain URL or private key) can be connected to one client only.
      * Otherwise the leads of one client show up in the contacts of another.
      *

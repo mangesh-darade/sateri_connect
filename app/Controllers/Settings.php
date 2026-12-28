@@ -194,6 +194,7 @@ class Settings extends BaseController
                 'callback_url'    => $localCallback,
                 'public_base'     => $publicBase,
                 'public_callback' => $publicCallback,
+                'external_key'    => \App\Libraries\WebhookValidator::externalUrlKey((string) $settings->get('cheerio_webhook_secret', ''), (string) \App\Libraries\TenantContext::get()),
                 'mode'            => (string) ($webhookPublic['mode'] ?? 'local'),
                 'source'          => (string) ($webhookPublic['source'] ?? 'none'),
                 'auto_base'       => (string) ($webhookPublic['auto_base'] ?? ''),
@@ -1111,6 +1112,21 @@ class Settings extends BaseController
         $ok     = ! empty($result['ok']);
 
         return $this->jsonResponse($ok, $result, (string) $result['message'], [], $ok ? 200 : 422);
+    }
+
+    public function removeElintOm(): ResponseInterface
+    {
+        if ($denied = $this->guardSettings('settings.edit')) {
+            return $denied;
+        }
+
+        if (! (new \App\Libraries\ElintOmCustomerSyncService())->disconnect()) {
+            return $this->jsonResponse(false, null, 'Could not remove the ElintOm connection. Please try again.', [], 500);
+        }
+
+        log_activity('delete', 'settings', 'ElintOm connection removed');
+
+        return $this->jsonResponse(true, null, 'ElintOm connection removed.');
     }
 
     public function syncElintOm(): ResponseInterface

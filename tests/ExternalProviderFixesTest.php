@@ -112,6 +112,15 @@ class FlakyBulkApi extends CheerioDirectAPI
     }
 }
 
+/** Every call is refused the way External reports a rejected login. */
+class RejectedLoginApi extends CheerioDirectAPI
+{
+    public function request(string $method, string $endpoint, ?array $data = null, bool $isMultipart = false): array
+    {
+        throw new RuntimeException('External WhatsApp API error: HTTP 500: Request failed with status code 401', 500);
+    }
+}
+
 /** Template rows from an array. */
 class FakeTemplateModel extends TemplateModel
 {
@@ -607,6 +616,25 @@ if (\App\Libraries\MasterTenantRepository::masterConfigured()) {
 } else {
     echo "[SKIP] master database not configured\n";
 }
+
+$rejected = (new RejectedLoginApi(new FakeSettings(['cheerio_api_key' => 'x']), new WhatsAppConfig()))->testConnection();
+$items    = array_column($rejected['checklist'], 'detail', 'id');
+check('rejected login gives a plain message', str_contains($items['templates_api'] ?? '', 'Login was rejected (401)'), $items['templates_api'] ?? '');
+check('test connection fails on rejected login', $rejected['ok'] === false);
+
+$validator = new \App\Libraries\WebhookValidator(new FakeSettings(['cheerio_webhook_secret' => 's1', 'cheerio_display_phone' => '919999999999']));
+$tenant    = (string) \App\Libraries\TenantContext::get();
+check('external URL key of this client is accepted', $validator->matchesExternalUrlKey(\App\Libraries\WebhookValidator::externalUrlKey('s1', $tenant)));
+check('same secret on another client gives another key', ! $validator->matchesExternalUrlKey(\App\Libraries\WebhookValidator::externalUrlKey('s1', 'other')));
+check('no URL key without a webhook secret', \App\Libraries\WebhookValidator::externalUrlKey('', 'a') === '');
+
+$change = static fn (string $field, string $phone, string $id): array => ['field' => $field, 'value' => ['metadata' => ['display_phone_number' => $phone, 'phone_number_id' => $id]]];
+$body   = static fn (array $changes, string $object = 'whatsapp_business_account'): array => ['object' => $object, 'entry' => [['changes' => $changes]]];
+$own    = $change('messages', '+91 99999 99999', '1');
+check('URL key: a message for the saved number is allowed', $validator->externalPayloadAllowed($body([$own])));
+check('URL key: page payload is refused', ! $validator->externalPayloadAllowed($body([$own], 'Page')));
+check('URL key: account update is refused', ! $validator->externalPayloadAllowed($body([$change('account_update', '919999999999', '1')])));
+check('URL key: another number is refused', ! $validator->externalPayloadAllowed($body([$own, $change('messages', '918888888888', '2')])));
 
 echo "\n=== {$pass} passed, {$fail} failed ===\n";
 exit($fail === 0 ? 0 : 1);

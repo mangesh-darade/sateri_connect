@@ -246,6 +246,15 @@ class Webhooks extends Controller
         $matchedProvider = $validator->matchSignatureProvider($rawBody, $signatureOrNull, $phoneNumberId);
         $valid           = $matchedProvider !== null;
 
+        // External callback URL carries ?key=... of the routed client. WhatsApp payloads only.
+        $urlKey = $this->request->getGet('key');
+        if (! $valid && is_string($urlKey) && $urlKey !== '' && $validator->matchesExternalUrlKey($urlKey)) {
+            $valid = $validator->externalPayloadAllowed($shard);
+            if (! $valid) {
+                log_message('warning', 'Webhook with a valid URL key refused: only WhatsApp messages for the saved External number are accepted.');
+            }
+        }
+
         // The routed client's own switch (Settings, Webhooks tab) counts too; never in production.
         if (! $valid && ! $allowUnsigned && $this->tenantAllowsUnsigned()) {
             $allowUnsigned = true;

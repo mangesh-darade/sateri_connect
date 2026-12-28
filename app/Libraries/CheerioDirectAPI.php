@@ -1911,17 +1911,23 @@ class CheerioDirectAPI
                     'detail' => sprintf('%d template(s) listed (%d approved)', $templateCount, $approvedTemplates),
                 ];
             } catch (Throwable $e) {
+                $detail = $e->getMessage();
+                // The provider answers HTTP 500 with "status code 401" inside when the login is refused.
+                if ($e->getCode() === 401 || str_contains($detail, 'status code 401')) {
+                    $detail = 'Login was rejected (401). Check the API Key, and check in the External dashboard that WhatsApp is still connected, then test again.';
+                }
+
                 $checklist[] = [
                     'id'     => 'templates_api',
-                    'label'  => 'Templates reachable via External API',
+                    'label'  => 'Templates not reachable via External API',
                     'ok'     => false,
-                    'detail' => $e->getMessage(),
+                    'detail' => $detail,
                 ];
             }
         } else {
             $checklist[] = [
                 'id'     => 'templates_api',
-                'label'  => 'Templates reachable via External API',
+                'label'  => 'Templates not reachable via External API',
                 'ok'     => false,
                 'detail' => 'Cannot check templates until API key is set.',
             ];

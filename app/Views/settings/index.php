@@ -1107,6 +1107,20 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                         You can edit or paste the full callback URL. Saving updates the host and auto-formats the webhook path.
                                     </div>
 
+                                    <?php if (! $isWhMeta && ($wh['external_key'] ?? '') !== '' && ($wh['public_callback'] ?? '') !== ''): ?>
+                                        <label class="form-label" for="webhookExternalUrl">External webhook URL (paste this in the External dashboard)</label>
+                                        <div class="input-group mb-1">
+                                            <input type="text" class="form-control font-monospace" id="webhookExternalUrl" readonly
+                                                   value="<?= esc($wh['public_callback'] . '?key=' . $wh['external_key']) ?>">
+                                            <button type="button" class="btn btn-outline-secondary" id="btnCopyExternalUrl" title="Copy">
+                                                <i class="fas fa-copy"></i> Copy URL
+                                            </button>
+                                        </div>
+                                        <div class="form-text mb-3">
+                                            The key lets this app accept messages from the External platform. Keep the URL private. To change the key, change the Webhook Secret, save, and paste the new URL there.
+                                        </div>
+                                    <?php endif; ?>
+
                                     <div class="settings-guide mb-3 small">
                                         <?php if ($isWhMeta): ?>
                                             <div class="alert alert-info border-0 py-2 px-3 small mb-3" role="note">
@@ -1198,6 +1212,11 @@ $emailProviderLabel = $isSesEmail ? 'Amazon SES' : ($isSendGridEmail ? 'SendGrid
                                     <a class="btn btn-outline-secondary" href="<?= site_url('contacts') ?>">
                                         Open Contacts
                                     </a>
+                                    <?php if ($canEditSettings && ($val($elintom, 'base_url') !== '' || $val($elintom, 'private_key') !== '')): ?>
+                                        <button type="button" class="btn btn-outline-danger" id="btnRemoveElintOm">
+                                            <i class="fas fa-trash me-1"></i> Remove connection
+                                        </button>
+                                    <?php endif; ?>
                                 </div>
                                 <div id="elintomTestResult" class="creds-test-result mt-2"></div>
                             </div>
@@ -1840,6 +1859,14 @@ $(function () {
         $(this).find('i').toggleClass('fa-eye fa-eye-slash');
     });
 
+    $('#btnCopyExternalUrl').on('click', function () {
+        var el = document.getElementById('webhookExternalUrl');
+        el.select();
+        navigator.clipboard.writeText(el.value).then(function () {
+            APP.toast('Webhook URL copied');
+        });
+    });
+
     $('#btnCopyWebhook').on('click', function () {
         var el = document.getElementById('webhookUrl');
         if (!el) return;
@@ -2296,6 +2323,27 @@ $(function () {
                 APP.toast(msg, 'error');
             })
             .always(function () { $btn.prop('disabled', false); });
+    });
+
+    $('#btnRemoveElintOm').on('click', function () {
+        var $btn = $(this);
+        APP.confirm({
+            title: 'Remove ElintOm connection?',
+            text: 'The domain URL and private key are deleted and sync stops. Contacts already synced stay.',
+            confirmText: 'Yes, remove'
+        }).then(function (r) {
+            if (!r.isConfirmed) { return; }
+            $btn.prop('disabled', true);
+            APP.post(SETTINGS_API + '/remove-elintom', {})
+                .done(function (res) {
+                    APP.toast((res && res.message) || 'ElintOm connection removed.', 'success');
+                    window.location.reload();
+                })
+                .fail(function (xhr) {
+                    APP.toast((xhr.responseJSON && xhr.responseJSON.message) || 'Could not remove the ElintOm connection', 'error');
+                    $btn.prop('disabled', false);
+                });
+        });
     });
 
     $('#btnSyncElintOmSettings').on('click', function () {

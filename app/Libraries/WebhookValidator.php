@@ -51,6 +51,65 @@ class WebhookValidator
     }
 
     /**
+     * Key for the External (Cheerio) callback URL. Cheerio cannot sign with our secret, so the URL
+     * carries this key instead. It is derived from the Webhook Secret: the secret itself never appears
+     * in a URL, and changing the secret changes the key.
+     */
+    public static function externalUrlKey(string $webhookSecret, string $tenantKey): string
+    {
+        if ($webhookSecret === '') {
+            return '';
+        }
+
+        return hash_hmac('sha256', 'external-webhook-url|' . $tenantKey, $webhookSecret);
+    }
+
+    /** True when the URL key belongs to the client that is loaded now. */
+    public function matchesExternalUrlKey(string $key): bool
+    {
+        // The saved External secret only: the config fallback can be the Meta app secret that clients share.
+        $expected = self::externalUrlKey((string) $this->settings->get('cheerio_webhook_secret', ''), (string) TenantContext::get());
+
+        return $expected !== '' && hash_equals($expected, $key);
+    }
+
+    /**
+     * A URL key is weaker than a signature, so it only carries chat messages and their delivery
+     * statuses, and only for the WhatsApp number saved for this client.
+     *
+     * @param array<string, mixed> $payload one-entry payload
+     */
+    public function externalPayloadAllowed(array $payload): bool
+    {
+        $object = strtolower((string) ($payload['object'] ?? ''));
+        if ($object !== '' && $object !== 'whatsapp_business_account') {
+            return false;
+        }
+
+        $saved   = preg_replace('/\D+/', '', (string) $this->settings->get('cheerio_display_phone', ''));
+        $changes = $payload['entry'][0]['changes'] ?? null;
+        if ($saved === '' || ! is_array($changes) || $changes === []) {
+            return false;
+        }
+
+        $phone_number_id = null;
+        foreach ($changes as $change) {
+            $metadata = $change['value']['metadata'] ?? [];
+            $display  = preg_replace('/\D+/', '', (string) ($metadata['display_phone_number'] ?? ''));
+            $id       = (string) ($metadata['phone_number_id'] ?? '');
+            if (($change['field'] ?? '') !== 'messages' || $display !== $saved) {
+                return false;
+            }
+            if ($phone_number_id !== null && $id !== $phone_number_id) {
+                return false;
+            }
+            $phone_number_id = $id;
+        }
+
+        return true;
+    }
+
+    /**
      * Validate X-Hub-Signature-256 HMAC SHA256 signature against Cheerio or Meta secret.
      *
      * @param string $rawBody         Raw request body

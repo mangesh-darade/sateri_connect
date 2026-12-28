@@ -1035,6 +1035,7 @@ class PlatformClients extends BaseController
             'fb-remove-page'        => 'fbRemovePage',
             'test-elintom'          => 'testElintOm',
             'sync-elintom'          => 'syncElintOm',
+            'remove-elintom'        => 'removeElintOm',
             'test-voice-agent'      => 'testVoiceAgent',
             'test-whatsapp'         => 'testCheerio',
             'setup-webhook'         => 'setupWebhook',
