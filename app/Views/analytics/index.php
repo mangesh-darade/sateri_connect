@@ -240,11 +240,13 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
             <div class="row g-2">
                 <?php
                 $emailCards = [
-                    ['Sent', (int) ($emailSum['sent'] ?? 0), 'Successfully sent', 'kpi-accent-teal'],
-                    ['Queued', (int) ($emailSum['queued'] ?? 0), 'Waiting to send', 'kpi-accent-amber'],
-                    ['Failed', (int) ($emailSum['failed'] ?? 0), ($emailSum['fail_rate'] ?? 0) . '% of attempts', 'kpi-accent-danger'],
-                    ['Opens', (int) ($emailSum['opened'] ?? 0), ($emailSum['open_rate'] ?? 0) . '% open rate', 'kpi-accent-green'],
-                    ['Clicks', (int) ($emailSum['clicked'] ?? 0), ($emailSum['click_rate'] ?? 0) . '% click rate', 'kpi-accent-sky'],
+                    ['Sent', (int) ($emailSum['sent'] ?? 0), 'Successfully sent', 'kpi-accent-mail-sent'],
+                    ['Delivered', (int) ($emailSum['delivered'] ?? 0), 'Accepted by the mail server', 'kpi-accent-mail-delivered'],
+                    ['Bounced', (int) ($emailSum['bounced'] ?? 0), 'Came back undelivered', 'kpi-accent-mail-bounced'],
+                    ['Queued', (int) ($emailSum['queued'] ?? 0), 'Waiting to send', 'kpi-accent-mail-queued'],
+                    ['Failed', (int) ($emailSum['failed'] ?? 0), ($emailSum['fail_rate'] ?? 0) . '% of attempts', 'kpi-accent-mail-failed'],
+                    ['Opens', (int) ($emailSum['opened'] ?? 0), ($emailSum['open_rate'] ?? 0) . '% open rate', 'kpi-accent-mail-opens'],
+                    ['Clicks', (int) ($emailSum['clicked'] ?? 0), ($emailSum['click_rate'] ?? 0) . '% click rate', 'kpi-accent-mail-clicks'],
                     ['CTOR', (string) ($emailSum['ctor'] ?? 0) . '%', 'Clicks divided by opens', 'kpi-accent-sky'],
                     ['Unsubscribed', (int) ($emailSum['unsubscribes'] ?? 0), 'In this date range', 'kpi-accent-danger'],
                 ];
@@ -295,13 +297,17 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
             <div class="card-body py-3">
                 <h2 class="h6 mb-2">Campaigns in this period</h2>
                 <div class="table-responsive">
+                    <?php
+                    // Coloured number, same look as AppDT.pill() in the server-side tables.
+                    $pill = static fn (int $n, string $type): string => '<span class="ec-pill ec-' . $type . ($n > 0 ? '' : ' ec-zero') . '">' . number_format($n) . '</span>';
+                    ?>
                     <table class="table table-sm table-hover align-middle mb-0">
                         <thead>
-                            <tr><th>Campaign</th><th>Sent</th><th>Queued</th><th>Failed</th><th>Opens</th><th>Clicks</th><th>Open rate</th></tr>
+                            <tr><th>Campaign</th><th>Date</th><th>Contact</th><th class="ec-sent">Sent</th><th class="ec-delivered">Delivered</th><th class="ec-skipped">Skipped</th><th class="ec-bounced">Bounced</th><th class="ec-queued">Queued</th><th class="ec-failed">Failed</th><th class="ec-opens">Opens</th><th class="ec-clicks">Clicks</th><th>Open rate</th></tr>
                         </thead>
                         <tbody>
                         <?php if (empty($email['campaigns'])): ?>
-                            <tr><td colspan="7" class="text-muted text-center py-3">No emails in this date range.</td></tr>
+                            <tr><td colspan="12" class="text-muted text-center py-3">No emails in this date range.</td></tr>
                         <?php else: ?>
                             <?php foreach ($email['campaigns'] as $row): ?>
                             <tr>
@@ -311,16 +317,44 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                                         <a href="<?= $filterUrl((int) $row['id']) ?>" class="small text-muted ms-1">Filter</a>
                                     <?php endif; ?>
                                 </td>
-                                <td><?= number_format((int) $row['sent_count']) ?></td>
-                                <td><?= number_format((int) $row['queued_count']) ?></td>
-                                <td><?= number_format((int) $row['failed_count']) ?></td>
-                                <td><?= number_format((int) $row['opened_count']) ?></td>
-                                <td><?= number_format((int) $row['clicked_count']) ?></td>
+                                <td class="small text-muted text-nowrap"><?= esc(format_app_datetime($row['first_sent_at'] ?? null, 'd-M-Y', '—')) ?></td>
+                                <td><?= number_format((int) ($row['contact_count'] ?? 0)) ?></td>
+                                <td><?= $pill((int) $row['sent_count'], 'sent') ?></td>
+                                <?php $noReport = ! isset($row['skipped_count']) && empty($row['delivered_count']) && empty($row['bounced_count']); ?>
+                                <td><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['delivered_count'], 'delivered') ?></td>
+                                <td><?= isset($row['skipped_count']) ? $pill((int) $row['skipped_count'], 'skipped') : '<span class="text-muted">—</span>' ?></td>
+                                <td><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['bounced_count'], 'bounced') ?></td>
+                                <td><?= $pill((int) $row['queued_count'], 'queued') ?></td>
+                                <td><?= $pill((int) $row['failed_count'], 'failed') ?></td>
+                                <td><?= $pill((int) $row['opened_count'], 'opens') ?></td>
+                                <td><?= $pill((int) $row['clicked_count'], 'clicks') ?></td>
                                 <td><?= esc((string) $row['open_rate']) ?>%</td>
                             </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
                         </tbody>
+                        <?php if (! empty($email['campaigns'])): ?>
+                        <?php
+                        $totalSent   = array_sum(array_column($email['campaigns'], 'sent_count'));
+                        $totalOpened = array_sum(array_column($email['campaigns'], 'opened_count'));
+                        ?>
+                        <tfoot>
+                            <tr class="fw-bold">
+                                <td>Total</td>
+                                <td></td>
+                                <td><?= number_format(array_sum(array_column($email['campaigns'], 'contact_count'))) ?></td>
+                                <td><?= $pill((int) $totalSent, 'sent') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'delivered_count')), 'delivered') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'skipped_count')), 'skipped') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'bounced_count')), 'bounced') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'queued_count')), 'queued') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'failed_count')), 'failed') ?></td>
+                                <td><?= $pill((int) $totalOpened, 'opens') ?></td>
+                                <td><?= $pill((int) array_sum(array_column($email['campaigns'], 'clicked_count')), 'clicks') ?></td>
+                                <td><?= $totalSent > 0 ? round(($totalOpened / $totalSent) * 100, 1) : 0 ?>%</td>
+                            </tr>
+                        </tfoot>
+                        <?php endif; ?>
                     </table>
                 </div>
             </div>
