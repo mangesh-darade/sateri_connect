@@ -138,3 +138,8 @@
         flex-direction: column;
     }
 }
+
+.email-manager .em-step { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; font-weight: 700; margin-bottom: 0.75rem; }
+.email-manager .em-step span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #0f766e; color: #fff; font-size: 0.75rem; }
+.email-manager .em-section { border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 1rem; margin-bottom: 1rem; }
+.email-manager .em-help { font-size: 0.72rem; }

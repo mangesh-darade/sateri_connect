@@ -437,11 +437,55 @@
     document.getElementById('campReset') && document.getElementById('campReset').addEventListener('click', function () {
       campaignForm.reset();
       document.getElementById('camp_id').value = '';
+      // The rich editor does not follow form.reset(), so the content is cleared through the textarea.
+      document.getElementById('camp_html').value = '';
+      document.getElementById('campFormTitle').textContent = 'New Campaign';
       var cur = document.getElementById('camp_current_attachment');
       if (cur) cur.classList.add('d-none');
       var rm = document.getElementById('camp_remove_attachment');
       if (rm) rm.value = '0';
       syncCampMode();
+    });
+
+    function fillCampaign(c) {
+      document.getElementById('camp_id').value = c.id;
+      document.getElementById('camp_name').value = c.name;
+      document.getElementById('camp_subject').value = c.subject;
+      document.getElementById('camp_builder').value = c.builder_id || '';
+      if (document.getElementById('camp_cheerio_id')) document.getElementById('camp_cheerio_id').value = c.cheerio_builder_id;
+      document.getElementById('camp_html').value = c.html_content;
+      document.getElementById('camp_mode').value = c.mode;
+      document.getElementById('camp_recipients').value = (c.recipients || []).join(', ');
+      document.getElementById('camp_label').value = c.label_name;
+      document.getElementById('camp_attachment').value = '';
+      document.getElementById('camp_remove_attachment').value = '0';
+      document.getElementById('camp_att_name').textContent = c.attachment_name;
+      document.getElementById('camp_current_attachment').classList.toggle('d-none', !c.attachment_name);
+      document.getElementById('campFormTitle').textContent = 'Edit draft: ' + c.name;
+      syncCampMode();
+
+      var wrap = document.getElementById('campFormWrap');
+      bootstrap.Collapse.getOrCreateInstance(wrap, { toggle: false }).show();
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    // Delegated: the campaign rows are drawn later by the server-side table.
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('.em-edit-camp');
+      if (!btn) return;
+      fetch(base + '/email-manager/campaigns/' + encodeURIComponent(btn.getAttribute('data-id')), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin'
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          if (!res.success) {
+            APP.toast(res.message || 'Could not open the draft.', 'error');
+            return;
+          }
+          fillCampaign(res.data);
+        })
+        .catch(function () { APP.toast('Could not open the draft.', 'error'); });
     });
 
     document.querySelectorAll('.em-send-camp').forEach(function (btn) {

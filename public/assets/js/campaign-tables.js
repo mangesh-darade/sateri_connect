@@ -197,13 +197,15 @@
             emptyText: String($t.data('emptyText') || 'No campaigns found'),
             columns: [
                 { data: null, render: function (r) {
-                    var h = '<span class="fw-semibold text-dark">' + esc(r.name) + '</span>'
-                        + '<div class="text-muted small text-truncate" style="max-width:200px;">' + esc(r.subject || 'No subject') + '</div>';
+                    var h = '<a href="' + esc(r.view_url) + '" class="fw-semibold text-dark text-decoration-none">' + esc(r.name) + '</a>'
+                        + '<div class="text-muted small text-truncate" style="max-width:360px;">' + esc(r.subject || 'No subject') + '</div>';
                     if (r.attachment_name) {
                         h += '<div class="mt-0.5"><span class="badge bg-light text-secondary border" style="font-size:0.65rem;"><i class="fas fa-paperclip text-primary me-1"></i>' + esc(r.attachment_name) + '</span></div>';
                     }
                     return h;
                 } },
+                { data: null, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.created_at); } },
+                { data: 'contact_count', orderable: false, className: 'text-center', render: function (v) { return Number(v || 0).toLocaleString(); } },
                 { data: null, render: function (r) {
                     var cls = { sent: 'bg-success-subtle text-success border border-success-subtle', completed: 'bg-success-subtle text-success border border-success-subtle',
                         failed: 'bg-danger-subtle text-danger border border-danger-subtle', sending: 'bg-info-subtle text-info border border-info-subtle',
@@ -216,13 +218,18 @@
                     }
                     return h;
                 } },
-                { data: null, render: function (r) {
-                    return '<span class="text-success fw-semibold">' + Number(r.sent_count) + '</span> <span class="text-muted">/</span> <span class="text-danger">' + Number(r.failed_count) + '</span>';
-                } },
+                { data: null, className: 'text-center', render: function (r) { return window.AppDT.pill(r.sent_count, 'sent'); } },
+                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.delivered_count, 'delivered') : '<span class="text-muted">—</span>'; } },
+                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : window.AppDT.pill(r.skipped_count, 'skipped'); } },
+                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.bounced_count, 'bounced') : '<span class="text-muted">—</span>'; } },
+                { data: null, className: 'text-center', render: function (r) { return window.AppDT.pill(r.failed_count, 'failed'); } },
                 { data: null, orderable: false, className: 'text-end text-nowrap', render: function (r) {
                     var id = Number(r.id);
                     var h = '<a href="' + esc(r.view_url) + '" class="btn btn-xs btn-outline-secondary me-1" title="View details"><i class="fas fa-eye me-1"></i> View</a>';
                     if (r.can_send && id > 0) {
+                        if (r.status === 'draft') {
+                            h += '<button type="button" class="btn btn-xs btn-outline-secondary em-edit-camp me-1" data-id="' + id + '" title="Edit draft"><i class="fas fa-edit me-1"></i> Edit</button>';
+                        }
                         var retry = r.status === 'sent' && r.failed_count > 0;
                         if (['draft', 'failed', 'paused'].indexOf(r.status) !== -1) {
                             h += '<button type="button" class="btn btn-xs btn-wa em-send-camp" data-id="' + id + '" title="'
@@ -253,12 +260,16 @@
         var base = String($t.data('url')).replace(/campaigns-data$/, 'campaigns/');
 
         $(document).on('click', '#emCampaignsTable .em-send-camp', function () {
-            if (!window.confirm('Send this HTML campaign now via active email provider?')) return;
-            act(base + $(this).data('id') + '/send', 'Sent');
+            var id = $(this).data('id');
+            APP.confirm({ title: 'Send this campaign now?', text: 'It will be sent through your active email provider.', icon: 'question', confirmText: 'Yes, send' }).then(function (r) {
+                if (r.isConfirmed) act(base + id + '/send', 'Sent');
+            });
         });
         $(document).on('click', '#emCampaignsTable .em-del-camp', function () {
-            if (!window.confirm('Delete campaign?')) return;
-            act(base + $(this).data('id') + '/delete', 'Campaign deleted.');
+            var id = $(this).data('id');
+            APP.confirm({ title: 'Delete this campaign?', text: 'This cannot be undone.', icon: 'warning', confirmText: 'Yes, delete' }).then(function (r) {
+                if (r.isConfirmed) act(base + id + '/delete', 'Campaign deleted.');
+            });
         });
 
         return dt;

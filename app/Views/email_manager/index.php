@@ -23,15 +23,17 @@ $activeTab = $activeTab ?? 'campaigns';
         </ul>
     </div>
 <?php endif; ?>
-<a href="<?= site_url('email-manager?tab=senders') ?>" class="btn btn-sm <?= $activeTab === 'senders' ? 'btn-wa' : 'btn-outline-secondary' ?>">
-    <i class="fas fa-id-badge me-1"></i> Sender &amp; Domain Identity
-</a>
 <a href="<?= site_url('analytics?tab=email') ?>" class="btn btn-sm btn-outline-secondary">
     <i class="fas fa-chart-pie me-1"></i> Analytics &amp; Reports
 </a>
 <a href="<?= site_url('settings/email') ?>" class="btn btn-sm btn-outline-secondary">
     <i class="fas fa-cog me-1"></i> Email Settings
 </a>
+<?php if ($canSend && $activeTab === 'campaigns'): ?>
+    <button type="button" class="btn btn-sm btn-wa" data-bs-toggle="collapse" data-bs-target="#campFormWrap" aria-controls="campFormWrap">
+        <i class="fas fa-plus me-1"></i> New Campaign
+    </button>
+<?php endif; ?>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -72,7 +74,7 @@ $tabUrl = static fn (string $t): string => site_url('email-manager?tab=' . $t);
     <ul class="nav nav-pills em-nav-pills mb-3 bg-white p-1 rounded-3 border shadow-sm d-flex flex-nowrap overflow-x-auto" role="tablist">
         <?php
         $tabs = [
-            'campaigns'  => ['Marketing Campaigns', 'fa-bullhorn'],
+            'campaigns'  => ['Campaigns', 'fa-bullhorn'],
             'builder'    => ['Templates & Builder', 'fa-paint-brush'],
             'drips'      => ['Auto Drips', 'fa-stream'],
             'verifier'   => ['List Verifier', 'fa-shield-alt'],

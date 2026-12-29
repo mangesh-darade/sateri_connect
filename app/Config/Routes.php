@@ -365,6 +365,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('email-manager/drips/send-step', 'EmailManager::sendDripStep', ['filter' => 'csrf']);
     $routes->post('email-manager/verify', 'EmailManager::verifyEmails', ['filter' => 'csrf']);
     $routes->get('email-manager/campaigns-data', 'EmailManager::campaignsData');
+    $routes->get('email-manager/campaigns/(:num)', 'EmailManager::showCampaign/$1');
     $routes->post('email-manager/campaigns', 'EmailManager::saveCampaign', ['filter' => 'csrf']);
     $routes->post('email-manager/campaigns/(:num)/send', 'EmailManager::sendCampaign/$1', ['filter' => 'csrf']);
     $routes->post('email-manager/campaigns/(:num)/delete', 'EmailManager::deleteCampaign/$1', ['filter' => 'csrf']);

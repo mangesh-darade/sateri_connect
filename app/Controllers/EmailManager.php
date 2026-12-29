@@ -76,17 +76,18 @@ class EmailManager extends BaseController
 
         $canSend = function_exists('can') && can('emails.send');
 
-        return $this->response->setJSON(\App\Libraries\DataTablesQuery::respond($this->request, [
+        $table = \App\Libraries\DataTablesQuery::respond($this->request, [
             'builder'  => static fn () => db_connect()->table('email_html_campaigns c')
-                ->select('c.id, c.name, c.subject, c.status, c.sent_count, c.failed_count, c.last_error, c.attachment_name'),
-            'columns'  => [0 => 'c.name', 1 => 'c.status', 2 => 'c.sent_count'],
+                ->select('c.id, c.name, c.subject, c.status, c.sent_count, c.failed_count, c.last_error, c.attachment_name, c.created_at'),
+            'columns'  => [0 => 'c.name', 1 => 'c.created_at', 3 => 'c.status', 4 => 'c.sent_count', 8 => 'c.failed_count'],
             'search'   => ['c.name', 'c.subject', 'c.status'],
-            'order'    => [3, 'desc'],
+            'order'    => [1, 'desc'],
             'tiebreak' => 'c.id',
             'map'      => static fn (array $r): array => [
                 'id'              => (int) $r['id'],
                 'name'            => (string) ($r['name'] !== '' ? $r['name'] : ('Campaign #' . (int) $r['id'])),
                 'subject'         => (string) ($r['subject'] ?? ''),
+                'created_at'      => format_app_datetime($r['created_at'] ?? null, 'd-M-Y', '—'),
                 'status'          => (string) $r['status'],
                 'sent_count'      => (int) $r['sent_count'],
                 'failed_count'    => (int) $r['failed_count'],
@@ -95,7 +96,50 @@ class EmailManager extends BaseController
                 'view_url'        => site_url('campaigns/email/' . (int) $r['id']),
                 'can_send'        => $canSend,
             ],
-        ]));
+        ]);
+
+        // Contacts chosen and bounces, looked up only for the rows on this page.
+        $service  = new \App\Libraries\ReportService();
+        $ids      = array_column($table['data'], 'id');
+        $contacts = $service->emailContactCounts($ids);
+        $stats    = $service->emailCampaignStats($ids);
+        $skipped  = $service->emailSkippedCounts($ids);
+        foreach ($table['data'] as &$row) {
+            $row['contact_count'] = $contacts[$row['id']] ?? 0;
+            $row['delivered_count'] = $stats[$row['id']]['delivered'] ?? 0;
+            $row['bounced_count'] = $stats[$row['id']]['bounced'] ?? 0;
+            $row['skipped_count'] = $skipped[$row['id']] ?? null; // null: not tracked, shown as a dash
+            $row['tracked']         = $stats[$row['id']]['tracked'] ?? false;
+        }
+        unset($row);
+
+        return $this->response->setJSON($table);
+    }
+
+    /** One draft campaign, for filling the form when the user presses Edit. */
+    public function showCampaign(int $id): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('emails.send')) {
+            return $denied;
+        }
+
+        $camp = model(EmailHtmlCampaignModel::class)->find($id);
+        if (! $camp || $camp['status'] !== 'draft') {
+            return $this->jsonResponse(false, null, 'Only a draft campaign can be edited.', [], 404);
+        }
+
+        return $this->jsonResponse(true, [
+            'id'                 => (int) $camp['id'],
+            'name'               => (string) $camp['name'],
+            'subject'            => (string) $camp['subject'],
+            'html_content'       => (string) ($camp['html_content'] ?? ''),
+            'builder_id'         => (int) ($camp['builder_id'] ?? 0),
+            'cheerio_builder_id' => (string) ($camp['cheerio_builder_id'] ?? ''),
+            'mode'               => (string) ($camp['mode'] ?? 'recipients'),
+            'label_name'         => (string) ($camp['label_name'] ?? ''),
+            'recipients'         => $camp['recipients'] ?? [],
+            'attachment_name'    => (string) ($camp['attachment_name'] ?? ''),
+        ]);
     }
 
     public function getGroupEmails(int $tagId): ResponseInterface
@@ -654,10 +698,18 @@ class EmailManager extends BaseController
         $model = model(EmailHtmlCampaignModel::class);
         try {
             if ($id > 0) {
-                if (! $model->find($id)) {
+                $existing = $model->find($id);
+                if (! $existing) {
                     return $this->jsonResponse(false, null, 'Campaign not found.', [], 404);
                 }
-                $model->update($id, $row);
+                if ($existing['status'] !== 'draft') {
+                    return $this->jsonResponse(false, null, 'Only a draft campaign can be edited.', [], 422);
+                }
+                // The status is checked again in the UPDATE itself: a send may have started since the read above.
+                $model->where('status', 'draft')->update($id, $row);
+                if ($model->db->affectedRows() === 0 && ($model->find($id)['status'] ?? '') !== 'draft') {
+                    return $this->jsonResponse(false, null, 'Only a draft campaign can be edited.', [], 422);
+                }
             } else {
                 $row['created_by'] = (int) ($this->currentUser['id'] ?? 0) ?: null;
                 $id = (int) $model->insert($row, true);

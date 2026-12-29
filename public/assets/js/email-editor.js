@@ -50,6 +50,28 @@
         return hasText || /<(img|hr|table)\b/i.test(html) ? html : '';
     }
 
+    /** Drops scripts and on* handlers before saved HTML is shown inside the app (a template tag is inert). */
+    function safeHtml(html) {
+        var box = document.createElement('template');
+        box.innerHTML = String(html || '');
+        var nodes = box.content.querySelectorAll('*');
+        for (var i = 0; i < nodes.length; i++) {
+            var node = nodes[i];
+            if (['script', 'iframe', 'object', 'embed'].indexOf(node.nodeName.toLowerCase()) !== -1) {
+                node.parentNode.removeChild(node);
+                continue;
+            }
+            for (var a = node.attributes.length - 1; a >= 0; a--) {
+                var attr = node.attributes[a];
+                var value = String(attr.value).replace(/[\u0000-\u0020]/g, '').toLowerCase();
+                if (attr.name.toLowerCase().indexOf('on') === 0 || value.indexOf('javascript:') === 0) {
+                    node.removeAttribute(attr.name);
+                }
+            }
+        }
+        return box.innerHTML;
+    }
+
     function syncFromEditor(el, html) {
         var state = el._emailEditor;
         if (!state || state.mode !== 'visual' || state.applying) return;
@@ -75,7 +97,7 @@
         state.mode = mode;
         if (mode === 'visual') {
             state.applying = true;
-            $(el).summernote('code', readRaw(el));
+            $(el).summernote('code', safeHtml(readRaw(el)));
             state.applying = false;
             el.style.display = 'none';
             editorBox(el).show();
@@ -98,7 +120,7 @@
             return;
         }
         state.applying = true;
-        $(el).summernote('code', value);
+        $(el).summernote('code', safeHtml(value));
         state.applying = false;
     }
 
