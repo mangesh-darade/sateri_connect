@@ -66,7 +66,7 @@
             ]
         },
         'email-campaigns': {
-            order: [[3, 'desc']], empty: 'No emails in this date range.',
+            order: [[1, 'desc']], empty: 'No emails in this date range.',
             // Total row in the table footer; the numbers come from the server, so they cover every page.
             draw: function () {
                 var json = this.api().ajax.json();
@@ -80,10 +80,10 @@
             columns: [
                 { data: null, className: 'fw-semibold', render: function (r) { return esc(r.name); } },
                 { data: null, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.first_sent_at); } },
-                { data: 'contact_count', orderable: false, className: 'num', render: function (v) { return zero(v); } },
+                { data: 'contact_count', className: 'num', render: function (v) { return zero(v); } },
                 { data: 'sent_count', className: 'num', render: function (v) { return AppDT.pill(v, 'sent'); } },
                 { data: 'delivered_count', className: 'num', render: function (v, t, r) { return noReport(r) ? '<span class="text-muted">—</span>' : AppDT.pill(v, 'delivered'); } },
-                { data: null, orderable: false, className: 'num', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : AppDT.pill(r.skipped_count, 'skipped'); } },
+                { data: null, className: 'num', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : AppDT.pill(r.skipped_count, 'skipped'); } },
                 { data: 'bounced_count', className: 'num', render: function (v, t, r) { return noReport(r) ? '<span class="text-muted">—</span>' : AppDT.pill(v, 'bounced'); } },
                 { data: 'queued_count', className: 'num', render: function (v) { return AppDT.pill(v, 'queued'); } },
                 { data: 'failed_count', className: 'num', render: function (v) { return AppDT.pill(v, 'failed'); } },

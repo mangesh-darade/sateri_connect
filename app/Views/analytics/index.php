@@ -151,7 +151,7 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                     <?php endif; ?>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle mb-0">
+                    <table class="table table-sm table-hover align-middle mb-0<?= empty($wa['campaigns']) ? '' : ' js-sortable' ?>">
                         <thead>
                             <tr>
                                 <th>Campaign</th><th>Sent</th><th>Delivered</th><th>Read</th><th>Failed</th><th>Pending</th><th>Replies</th>
@@ -167,12 +167,12 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                                     <a href="<?= site_url('campaigns/' . (int) $row['id']) ?>"><?= esc($row['name']) ?></a>
                                     <a href="<?= $filterUrl((int) $row['id']) ?>" class="small text-muted ms-1">Filter</a>
                                 </td>
-                                <td><?= number_format((int) $row['sent_count']) ?></td>
-                                <td><?= number_format((int) $row['delivered_count']) ?> <span class="text-muted small"><?= esc((string) $row['delivery_rate']) ?>%</span></td>
-                                <td><?= number_format((int) $row['read_count']) ?></td>
-                                <td><?= number_format((int) $row['failed_count']) ?></td>
-                                <td><?= number_format((int) $row['pending_count']) ?></td>
-                                <td><?= number_format((int) $row['reply_count']) ?></td>
+                                <td data-order="<?= (int) $row['sent_count'] ?>"><?= number_format((int) $row['sent_count']) ?></td>
+                                <td data-order="<?= (int) $row['delivered_count'] ?>"><?= number_format((int) $row['delivered_count']) ?> <span class="text-muted small"><?= esc((string) $row['delivery_rate']) ?>%</span></td>
+                                <td data-order="<?= (int) $row['read_count'] ?>"><?= number_format((int) $row['read_count']) ?></td>
+                                <td data-order="<?= (int) $row['failed_count'] ?>"><?= number_format((int) $row['failed_count']) ?></td>
+                                <td data-order="<?= (int) $row['pending_count'] ?>"><?= number_format((int) $row['pending_count']) ?></td>
+                                <td data-order="<?= (int) $row['reply_count'] ?>"><?= number_format((int) $row['reply_count']) ?></td>
                             </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -197,7 +197,7 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                     </span>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover align-middle mb-0" id="reportCampaignContactsTable">
+                    <table class="table table-sm table-hover align-middle mb-0<?= empty($wa['recipients']) ? '' : ' js-sortable' ?>" id="reportCampaignContactsTable">
                         <thead>
                             <tr>
                                 <th>Contact</th><th>Mobile</th><th>Status</th><th>Campaign</th><th>Sent</th><th>Delivered</th><th>Read</th><th>Error</th>
@@ -219,9 +219,9 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                                         —
                                     <?php endif; ?>
                                 </td>
-                                <td class="small text-muted"><?= esc(format_app_datetime($recipient['sent_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
-                                <td class="small text-muted"><?= esc(format_app_datetime($recipient['delivered_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
-                                <td class="small text-muted"><?= esc(format_app_datetime($recipient['read_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
+                                <td data-order="<?= esc((string) ($recipient['sent_at'] ?? ''), 'attr') ?>" class="small text-muted"><?= esc(format_app_datetime($recipient['sent_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
+                                <td data-order="<?= esc((string) ($recipient['delivered_at'] ?? ''), 'attr') ?>" class="small text-muted"><?= esc(format_app_datetime($recipient['delivered_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
+                                <td data-order="<?= esc((string) ($recipient['read_at'] ?? ''), 'attr') ?>" class="small text-muted"><?= esc(format_app_datetime($recipient['read_at'] ?? null, 'd-M-Y, g:i A', '—')) ?></td>
                                 <td class="small text-danger"><?= esc($recipient['error_message'] !== '' ? $recipient['error_message'] : '') ?></td>
                             </tr>
                             <?php endforeach; ?>
@@ -301,7 +301,7 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                     // Coloured number, same look as AppDT.pill() in the server-side tables.
                     $pill = static fn (int $n, string $type): string => '<span class="ec-pill ec-' . $type . ($n > 0 ? '' : ' ec-zero') . '">' . number_format($n) . '</span>';
                     ?>
-                    <table class="table table-sm table-hover align-middle mb-0">
+                    <table class="table table-sm table-hover align-middle mb-0<?= empty($email['campaigns']) ? '' : ' js-sortable' ?>">
                         <thead>
                             <tr><th>Campaign</th><th>Date</th><th>Contact</th><th class="ec-sent">Sent</th><th class="ec-delivered">Delivered</th><th class="ec-skipped">Skipped</th><th class="ec-bounced">Bounced</th><th class="ec-queued">Queued</th><th class="ec-failed">Failed</th><th class="ec-opens">Opens</th><th class="ec-clicks">Clicks</th><th>Open rate</th></tr>
                         </thead>
@@ -317,18 +317,18 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                                         <a href="<?= $filterUrl((int) $row['id']) ?>" class="small text-muted ms-1">Filter</a>
                                     <?php endif; ?>
                                 </td>
-                                <td class="small text-muted text-nowrap"><?= esc(format_app_datetime($row['first_sent_at'] ?? null, 'd-M-Y', '—')) ?></td>
-                                <td><?= number_format((int) ($row['contact_count'] ?? 0)) ?></td>
-                                <td><?= $pill((int) $row['sent_count'], 'sent') ?></td>
+                                <td data-order="<?= esc((string) ($row['first_sent_at'] ?? ''), 'attr') ?>" class="small text-muted text-nowrap"><?= esc(format_app_datetime($row['first_sent_at'] ?? null, 'd-M-Y', '—')) ?></td>
+                                <td data-order="<?= (int) ($row['contact_count'] ?? 0) ?>"><?= number_format((int) ($row['contact_count'] ?? 0)) ?></td>
+                                <td data-order="<?= (int) $row['sent_count'] ?>"><?= $pill((int) $row['sent_count'], 'sent') ?></td>
                                 <?php $noReport = ! isset($row['skipped_count']) && empty($row['delivered_count']) && empty($row['bounced_count']); ?>
-                                <td><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['delivered_count'], 'delivered') ?></td>
-                                <td><?= isset($row['skipped_count']) ? $pill((int) $row['skipped_count'], 'skipped') : '<span class="text-muted">—</span>' ?></td>
-                                <td><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['bounced_count'], 'bounced') ?></td>
-                                <td><?= $pill((int) $row['queued_count'], 'queued') ?></td>
-                                <td><?= $pill((int) $row['failed_count'], 'failed') ?></td>
-                                <td><?= $pill((int) $row['opened_count'], 'opens') ?></td>
-                                <td><?= $pill((int) $row['clicked_count'], 'clicks') ?></td>
-                                <td><?= esc((string) $row['open_rate']) ?>%</td>
+                                <td data-order="<?= $noReport ? -1 : (int) $row['delivered_count'] ?>"><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['delivered_count'], 'delivered') ?></td>
+                                <td data-order="<?= isset($row['skipped_count']) ? (int) $row['skipped_count'] : -1 ?>"><?= isset($row['skipped_count']) ? $pill((int) $row['skipped_count'], 'skipped') : '<span class="text-muted">—</span>' ?></td>
+                                <td data-order="<?= $noReport ? -1 : (int) $row['bounced_count'] ?>"><?= $noReport ? '<span class="text-muted">—</span>' : $pill((int) $row['bounced_count'], 'bounced') ?></td>
+                                <td data-order="<?= (int) $row['queued_count'] ?>"><?= $pill((int) $row['queued_count'], 'queued') ?></td>
+                                <td data-order="<?= (int) $row['failed_count'] ?>"><?= $pill((int) $row['failed_count'], 'failed') ?></td>
+                                <td data-order="<?= (int) $row['opened_count'] ?>"><?= $pill((int) $row['opened_count'], 'opens') ?></td>
+                                <td data-order="<?= (int) $row['clicked_count'] ?>"><?= $pill((int) $row['clicked_count'], 'clicks') ?></td>
+                                <td data-order="<?= (float) $row['open_rate'] ?>"><?= esc((string) $row['open_rate']) ?>%</td>
                             </tr>
                             <?php endforeach; ?>
                         <?php endif; ?>
@@ -366,7 +366,7 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                     <div class="card-body py-3">
                         <h2 class="h6 mb-2">Recent sends in this period</h2>
                         <div class="table-responsive">
-                            <table class="table table-sm table-hover align-middle mb-0">
+                            <table class="table table-sm table-hover align-middle mb-0<?= empty($email['logs']) ? '' : ' js-sortable' ?>">
                                 <thead>
                                     <tr><th>Recipient</th><th>Subject</th><th>Status</th><th>Opens</th><th>Clicks</th><th>When</th></tr>
                                 </thead>
@@ -387,9 +387,9 @@ $filterUrl = static function (?int $id) use ($activeTab, $from, $to): string {
                                         </td>
                                         <td class="text-truncate small" style="max-width:180px" title="<?= esc($log['subject'] ?? '') ?>"><?= esc(($log['subject'] ?? '') !== '' ? $log['subject'] : '—') ?></td>
                                         <td><?= view('partials/status_badge', ['status' => $log['status'] ?? '']) ?></td>
-                                        <td><?= (int) ($log['open_count'] ?? 0) > 0 ? (int) $log['open_count'] : '—' ?></td>
-                                        <td><?= (int) ($log['click_count'] ?? 0) > 0 ? (int) $log['click_count'] : '—' ?></td>
-                                        <td class="small text-muted text-nowrap"><?= esc(format_app_datetime($log['created_at'] ?? null)) ?></td>
+                                        <td data-order="<?= (int) ($log['open_count'] ?? 0) ?>"><?= (int) ($log['open_count'] ?? 0) > 0 ? (int) $log['open_count'] : '—' ?></td>
+                                        <td data-order="<?= (int) ($log['click_count'] ?? 0) ?>"><?= (int) ($log['click_count'] ?? 0) > 0 ? (int) $log['click_count'] : '—' ?></td>
+                                        <td data-order="<?= esc((string) ($log['created_at'] ?? ''), 'attr') ?>" class="small text-muted text-nowrap"><?= esc(format_app_datetime($log['created_at'] ?? null)) ?></td>
                                     </tr>
                                     <?php endforeach; ?>
                                 <?php endif; ?>

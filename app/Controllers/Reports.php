@@ -144,6 +144,22 @@ class Reports extends BaseController
         }
 
         $table = DataTablesQuery::respond($this->request, [
+            // Contacts chosen and skipped are counted outside the query.
+            'enrich'   => static function (array $rows) use ($service): array {
+                $contacts = $service->emailContactCounts(array_column($rows, 'id'));
+                $skipped  = $service->emailSkippedCounts(array_column($rows, 'id'));
+                foreach ($rows as &$row) {
+                    $row['contact_count'] = $contacts[$row['id']] ?? 0;
+                    $row['skipped_count'] = $skipped[$row['id']] ?? null;
+                }
+                unset($row);
+
+                return $rows;
+            },
+            'rowSort'  => [
+                2 => static fn (array $r): int => $r['contact_count'],
+                5 => static fn (array $r): int => $r['skipped_count'] ?? -1,
+            ],
             'builder'  => static fn () => $service->emailCampaignTable($range['from_utc'], $range['to_utc'], $id),
             'columns'  => [
                 0 => 'x.name', 1 => 'x.first_sent_at', 3 => 'x.sent_count', 4 => 'x.delivered_count', 6 => 'x.bounced_count',
@@ -151,7 +167,7 @@ class Reports extends BaseController
                 11 => '(x.opened_count / NULLIF(x.sent_count, 0))',
             ],
             'search'   => ['x.name'],
-            'order'    => [3, 'desc'],
+            'order'    => [1, 'desc'],
             'tiebreak' => 'x.id',
             'map'      => static fn (array $r): array => [
                 'id'            => (int) $r['id'],
@@ -170,15 +186,6 @@ class Reports extends BaseController
                     : '',
             ],
         ]);
-
-        // Contacts chosen per campaign, looked up only for the rows on this page.
-        $contacts = $service->emailContactCounts(array_column($table['data'], 'id'));
-        $skipped  = $service->emailSkippedCounts(array_column($table['data'], 'id'));
-        foreach ($table['data'] as &$row) {
-            $row['contact_count'] = $contacts[$row['id']] ?? 0;
-            $row['skipped_count'] = $skipped[$row['id']] ?? null;
-        }
-        unset($row);
 
         // Total row: every campaign matching the period and search box, not only the page on screen.
         $builder = $service->emailCampaignTable($range['from_utc'], $range['to_utc'], $id)

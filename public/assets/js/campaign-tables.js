@@ -33,11 +33,13 @@
         var isEmail = channel === 'email';
         // The hidden Created column is last; the email list has seven more columns before it.
         var createdIdx = isEmail ? 16 : 8;
-        var sortMap = { latest: [createdIdx, 'desc'], oldest: [createdIdx, 'asc'], name: [0, 'asc'] };
+        // The email list is ordered by its visible Date column.
+        var dateIdx = isEmail ? 1 : createdIdx;
+        var sortMap = { latest: [dateIdx, 'desc'], oldest: [dateIdx, 'asc'], name: [0, 'asc'] };
         var order = sortMap[String($t.data('sort') || 'latest')] || sortMap.latest;
 
         function count(key, type) {
-            return { data: null, orderable: false, className: 'text-center', render: function (r) { return window.AppDT.pill(r[key], type); } };
+            return { data: null, className: 'text-center', render: function (r) { return window.AppDT.pill(r[key], type); } };
         }
 
         // Delivery reports and skipped numbers exist only for sends with per-address records.
@@ -50,7 +52,7 @@
                     if (r.created_at && !isEmail) h += '<div class="text-muted small">' + esc(r.created_at) + '</div>';
                     return h;
                 } },
-                { data: null, orderable: false, render: function (r) {
+                { data: null, orderable: isEmail, render: function (r) {
                     return r.label
                         ? '<span class="badge rounded-pill bg-light text-dark border px-2 py-1"><i class="fas fa-tag me-1 text-muted"></i>' + esc(r.label) + '</span>'
                         : '<span class="text-muted">—</span>';
@@ -60,22 +62,22 @@
                     return '<span class="badge text-bg-light border">' + (r.channel === 'email' ? 'Email' : 'WhatsApp') + '</span>';
                 } },
                 { data: null, render: function (r) { return r.status_badge || esc(r.status); } },
-                { data: 'contacts', orderable: !isEmail }
+                { data: 'contacts' }
         ];
         columns.push({ data: 'sent', render: function (v) { return isEmail ? window.AppDT.pill(v, 'sent') : v; } });
         if (isEmail) {
             // Date sits right after the campaign name.
-            columns.splice(1, 0, { data: null, orderable: false, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.sent_date); } });
+            columns.splice(1, 0, { data: null, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.sent_date); } });
         }
         if (isEmail) {
             var report = function (key, type) {
-                return { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r[key], type) : noData; } };
+                return { data: null, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r[key], type) : noData; } };
             };
             columns.push(report('delivered', 'delivered'));
-            columns.push({ data: null, orderable: false, className: 'text-center', render: function (r) { return r.skipped === null ? noData : window.AppDT.pill(r.skipped, 'skipped'); } });
+            columns.push({ data: null, className: 'text-center', render: function (r) { return r.skipped === null ? noData : window.AppDT.pill(r.skipped, 'skipped'); } });
             columns.push(report('bounced', 'bounced'), count('failed', 'failed'));
             columns.push(count('opened', 'opens'), count('clicked', 'clicks'));
-            columns.push({ data: null, orderable: false, className: 'text-center', render: function (r) { return Number(r.open_rate || 0) + '%'; } });
+            columns.push({ data: null, className: 'text-center', render: function (r) { return Number(r.open_rate || 0) + '%'; } });
         }
         columns.push(
             { data: null, orderable: false, className: 'text-end', render: function (r) {
@@ -178,9 +180,9 @@
                     }
                     return h + '</div></div>';
                 } },
-                { data: null, orderable: false, className: 'col-status', render: function (r) { return r.status_badge || ''; } },
-                { data: null, orderable: false, className: 'text-center col-opens', render: function (r) { return badgeCell(r.opens, 'opens'); } },
-                { data: null, orderable: false, className: 'text-center col-clicks', render: function (r) { return badgeCell(r.clicks, 'clicks'); } }
+                { data: null, className: 'col-status', render: function (r) { return r.status_badge || ''; } },
+                { data: null, className: 'text-center col-opens', render: function (r) { return badgeCell(r.opens, 'opens'); } },
+                { data: null, className: 'text-center col-clicks', render: function (r) { return badgeCell(r.clicks, 'clicks'); } }
             ]
         });
     }
@@ -205,7 +207,7 @@
                     return h;
                 } },
                 { data: null, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.created_at); } },
-                { data: 'contact_count', orderable: false, className: 'text-center', render: function (v) { return Number(v || 0).toLocaleString(); } },
+                { data: 'contact_count', className: 'text-center', render: function (v) { return Number(v || 0).toLocaleString(); } },
                 { data: null, render: function (r) {
                     var cls = { sent: 'bg-success-subtle text-success border border-success-subtle', completed: 'bg-success-subtle text-success border border-success-subtle',
                         failed: 'bg-danger-subtle text-danger border border-danger-subtle', sending: 'bg-info-subtle text-info border border-info-subtle',
@@ -219,9 +221,9 @@
                     return h;
                 } },
                 { data: null, className: 'text-center', render: function (r) { return window.AppDT.pill(r.sent_count, 'sent'); } },
-                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.delivered_count, 'delivered') : '<span class="text-muted">—</span>'; } },
-                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : window.AppDT.pill(r.skipped_count, 'skipped'); } },
-                { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.bounced_count, 'bounced') : '<span class="text-muted">—</span>'; } },
+                { data: null, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.delivered_count, 'delivered') : '<span class="text-muted">—</span>'; } },
+                { data: null, className: 'text-center', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : window.AppDT.pill(r.skipped_count, 'skipped'); } },
+                { data: null, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r.bounced_count, 'bounced') : '<span class="text-muted">—</span>'; } },
                 { data: null, className: 'text-center', render: function (r) { return window.AppDT.pill(r.failed_count, 'failed'); } },
                 { data: null, orderable: false, className: 'text-end text-nowrap', render: function (r) {
                     var id = Number(r.id);

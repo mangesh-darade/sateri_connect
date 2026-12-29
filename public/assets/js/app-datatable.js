@@ -99,5 +99,10 @@
         return dt;
     }
 
+    // Tables printed by PHP: class "js-sortable" sorts on any column heading, keeping the printed order at first.
+    $(function () {
+        $('table.js-sortable').DataTable({ paging: false, searching: false, info: false, order: [], autoWidth: false });
+    });
+
     window.AppDT = { table: table, pill: pill, esc: esc, escAttr: esc, money: money };
 })(window, window.jQuery);

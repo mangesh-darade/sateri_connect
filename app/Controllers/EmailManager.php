@@ -77,6 +77,30 @@ class EmailManager extends BaseController
         $canSend = function_exists('can') && can('emails.send');
 
         $table = \App\Libraries\DataTablesQuery::respond($this->request, [
+            // Contacts and delivery numbers are counted outside the query.
+            'enrich'   => static function (array $rows): array {
+                $service  = new \App\Libraries\ReportService();
+                $ids      = array_column($rows, 'id');
+                $contacts = $service->emailContactCounts($ids);
+                $stats    = $service->emailCampaignStats($ids);
+                $skipped  = $service->emailSkippedCounts($ids);
+                foreach ($rows as &$row) {
+                    $row['contact_count']   = $contacts[$row['id']] ?? 0;
+                    $row['delivered_count'] = $stats[$row['id']]['delivered'] ?? 0;
+                    $row['bounced_count']   = $stats[$row['id']]['bounced'] ?? 0;
+                    $row['skipped_count']   = $skipped[$row['id']] ?? null; // null: not tracked, shown as a dash
+                    $row['tracked']         = $stats[$row['id']]['tracked'] ?? false;
+                }
+                unset($row);
+
+                return $rows;
+            },
+            'rowSort'  => [
+                2 => static fn (array $r): int => $r['contact_count'],
+                5 => static fn (array $r): int => $r['tracked'] ? $r['delivered_count'] : -1,
+                6 => static fn (array $r): int => $r['skipped_count'] ?? -1,
+                7 => static fn (array $r): int => $r['tracked'] ? $r['bounced_count'] : -1,
+            ],
             'builder'  => static fn () => db_connect()->table('email_html_campaigns c')
                 ->select('c.id, c.name, c.subject, c.status, c.sent_count, c.failed_count, c.last_error, c.attachment_name, c.created_at'),
             'columns'  => [0 => 'c.name', 1 => 'c.created_at', 3 => 'c.status', 4 => 'c.sent_count', 8 => 'c.failed_count'],
@@ -97,21 +121,6 @@ class EmailManager extends BaseController
                 'can_send'        => $canSend,
             ],
         ]);
-
-        // Contacts chosen and bounces, looked up only for the rows on this page.
-        $service  = new \App\Libraries\ReportService();
-        $ids      = array_column($table['data'], 'id');
-        $contacts = $service->emailContactCounts($ids);
-        $stats    = $service->emailCampaignStats($ids);
-        $skipped  = $service->emailSkippedCounts($ids);
-        foreach ($table['data'] as &$row) {
-            $row['contact_count'] = $contacts[$row['id']] ?? 0;
-            $row['delivered_count'] = $stats[$row['id']]['delivered'] ?? 0;
-            $row['bounced_count'] = $stats[$row['id']]['bounced'] ?? 0;
-            $row['skipped_count'] = $skipped[$row['id']] ?? null; // null: not tracked, shown as a dash
-            $row['tracked']         = $stats[$row['id']]['tracked'] ?? false;
-        }
-        unset($row);
 
         return $this->response->setJSON($table);
     }

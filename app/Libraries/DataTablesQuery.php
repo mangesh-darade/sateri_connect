@@ -20,6 +20,9 @@ use CodeIgniter\HTTP\IncomingRequest;
  *       'order'   => [0, 'desc'],
  *       'tiebreak'=> 'q.id',
  *       'map'     => fn (array $row): array => [...],                 // display-ready row (escape in JS, not here)
+ *       'enrich'  => fn (array $rows): array => [...],                // adds values looked up after the query
+ *       'rowSort' => [3 => fn (array $row) => $row['total']],         // columns that exist only after map/enrich;
+ *                                                                     // sorting on them loads every matching row
  *   ]));
  *
  * `builder` must return a FRESH builder each call (base table, joins and fixed conditions such as soft-delete or
@@ -38,6 +41,8 @@ final class DataTablesQuery
      *   order?: array{0:int,1:string},
      *   tiebreak?: string,
      *   map?: callable(array<string, mixed>): array<string, mixed>,
+     *   enrich?: callable(list<array<string, mixed>>): list<array<string, mixed>>,
+     *   rowSort?: array<int, callable(array<string, mixed>): mixed>,
      *   count?: string,
      *   maxLength?: int
      * } $cfg
@@ -88,6 +93,14 @@ final class DataTablesQuery
             ? $recordsTotal
             : $total($scope(($cfg['builder'])()));
 
+        $rowSort = $cfg['rowSort'][$colIdx] ?? null;
+        if ($rowSort !== null) {
+            // Fetched in the default order, which then breaks ties (usort keeps it).
+            $orderSql = $columns[(int) $defCol] ?? null;
+            $sortDir  = $dir;
+            $dir      = strtoupper((string) $defDir) === 'ASC' ? 'ASC' : 'DESC';
+        }
+
         $page = $scope(($cfg['builder'])());
         if ($orderSql !== null) {
             $page->orderBy($orderSql, $dir, false);
@@ -95,10 +108,22 @@ final class DataTablesQuery
         if (! empty($cfg['tiebreak'])) {
             $page->orderBy((string) $cfg['tiebreak'], $dir === 'ASC' ? 'ASC' : 'DESC', false);
         }
-        $rows = $page->limit($length, $start)->get()->getResultArray();
+        if ($rowSort === null) {
+            $page->limit($length, $start);
+        }
+        $rows = $page->get()->getResultArray();
 
         $map  = $cfg['map'] ?? null;
         $data = $map === null ? $rows : array_map($map, $rows);
+        if (isset($cfg['enrich'])) {
+            $data = ($cfg['enrich'])($data);
+        }
+        if ($rowSort !== null) {
+            usort($data, static fn (array $a, array $b): int => $sortDir === 'ASC'
+                ? $rowSort($a) <=> $rowSort($b)
+                : $rowSort($b) <=> $rowSort($a));
+            $data = array_slice($data, $start, $length);
+        }
 
         return [
             'draw'            => (int) ($get['draw'] ?? 0),

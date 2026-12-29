@@ -839,7 +839,8 @@ class ReportService
             }
         }
 
-        usort($out, static fn (array $a, array $b): int => ($b['sent_count'] <=> $a['sent_count']) ?: strcmp($a['name'], $b['name']));
+        // Newest send first; the stored value is Y-m-d H:i:s, so text order is date order.
+        usort($out, static fn (array $a, array $b): int => strcmp($b['first_sent_at'], $a['first_sent_at']) ?: strcmp($a['name'], $b['name']));
 
         return $out;
     }
