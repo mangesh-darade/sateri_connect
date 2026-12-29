@@ -137,17 +137,47 @@ $openChannel = (string) ($openChannel ?? '');
                     <thead>
                         <tr>
                             <th>Campaign Name</th>
+                            <?php if ($filterChannel === 'email'): ?>
+                                <th>Date</th>
+                            <?php endif; ?>
                             <th>Label</th>
                             <th>Campaign Type</th>
                             <th>Channels</th>
                             <th>Status</th>
                             <th>Contacts</th>
-                            <th>Sent</th>
+                            <th class="<?= $filterChannel === 'email' ? 'ec-sent' : '' ?>">Sent</th>
+                            <?php if ($filterChannel === 'email'): ?>
+                                <th class="text-center ec-delivered">Delivered</th>
+                                <th class="text-center ec-skipped">Skipped</th>
+                                <th class="text-center ec-bounced">Bounced</th>
+                                <th class="text-center ec-failed">Failed</th>
+                                <th class="text-center ec-opens">Opens</th>
+                                <th class="text-center ec-clicks">Clicks</th>
+                                <th class="text-center">Open rate</th>
+                            <?php endif; ?>
                             <th class="text-end">Actions</th>
                             <th>Created</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
+                    <?php if ($filterChannel === 'email'): ?>
+                        <tfoot>
+                            <?php // One cell per visible column; Channels and Created are hidden on the email list. ?>
+                            <tr class="fw-bold">
+                                <th>Total</th><th></th><th></th><th></th><th></th><th></th>
+                                <th data-total="contacts">0</th>
+                                <th><span class="ec-pill ec-sent" data-total="sent">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-delivered" data-total="delivered">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-skipped" data-total="skipped">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-bounced" data-total="bounced">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-failed" data-total="failed">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-opens" data-total="opened">0</span></th>
+                                <th class="text-center"><span class="ec-pill ec-clicks" data-total="clicked">0</span></th>
+                                <th class="text-center" data-total="open_rate">0%</th>
+                                <th></th><th></th>
+                            </tr>
+                        </tfoot>
+                    <?php endif; ?>
                 </table>
             </div>
             <?php if ($canCreateWa || $canCreateEmail): ?>

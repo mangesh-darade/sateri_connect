@@ -30,20 +30,24 @@
         var $t = $('#campaignsTable');
         if (!$t.length) return null;
         var channel = String($t.data('channel') || 'whatsapp');
-        var sortMap = { latest: [8, 'desc'], oldest: [8, 'asc'], name: [0, 'asc'] };
+        var isEmail = channel === 'email';
+        // The hidden Created column is last; the email list has seven more columns before it.
+        var createdIdx = isEmail ? 16 : 8;
+        var sortMap = { latest: [createdIdx, 'desc'], oldest: [createdIdx, 'asc'], name: [0, 'asc'] };
         var order = sortMap[String($t.data('sort') || 'latest')] || sortMap.latest;
 
-        var dt = window.AppDT.table('#campaignsTable', {
-            // Channel is fixed per page (the tabs navigate), so it travels in the URL.
-            url: String($t.data('url')) + '?channel=' + encodeURIComponent(channel),
-            search: { search: $.trim($('#campaignSearch').val()) },
-            filters: { status: '#campaignStatus' },
-            order: [order],
-            emptyText: String($t.data('emptyText') || 'No campaigns found'),
-            columns: [
+        function count(key, type) {
+            return { data: null, orderable: false, className: 'text-center', render: function (r) { return window.AppDT.pill(r[key], type); } };
+        }
+
+        // Delivery reports and skipped numbers exist only for sends with per-address records.
+        var noData = '<span class="text-muted" title="No per-address records for this send">—</span>';
+
+        var columns = [
                 { data: null, render: function (r) {
                     var h = '<a class="fw-semibold text-decoration-none" href="' + esc(r.view_url) + '">' + esc(r.name) + '</a>';
-                    if (r.created_at) h += '<div class="text-muted small">' + esc(r.created_at) + '</div>';
+                    // The email list has its own Date column.
+                    if (r.created_at && !isEmail) h += '<div class="text-muted small">' + esc(r.created_at) + '</div>';
                     return h;
                 } },
                 { data: null, orderable: false, render: function (r) {
@@ -52,29 +56,61 @@
                         : '<span class="text-muted">—</span>';
                 } },
                 { data: null, className: 'text-muted small', render: function (r) { return esc(r.type || '—'); } },
-                { data: null, orderable: false, render: function (r) {
+                { data: null, orderable: false, visible: !isEmail, render: function (r) {
                     return '<span class="badge text-bg-light border">' + (r.channel === 'email' ? 'Email' : 'WhatsApp') + '</span>';
                 } },
                 { data: null, render: function (r) { return r.status_badge || esc(r.status); } },
-                { data: 'contacts' },
-                { data: 'sent' },
-                { data: null, orderable: false, className: 'text-end', render: function (r) {
-                    var h = '<div class="table-actions justify-content-end">'
-                        + '<a class="btn btn-sm btn-outline-secondary" href="' + esc(r.view_url) + '" title="View"><i class="fas fa-eye"></i></a>';
-                    if (r.can_edit) {
-                        h += '<a class="btn btn-sm btn-outline-secondary" href="' + esc(r.edit_url) + '" title="Edit"><i class="fas fa-edit"></i></a>';
-                    }
-                    if (r.can_delete) {
-                        h += '<button type="button" class="btn btn-sm btn-outline-danger" data-confirm-delete data-url="' + esc(r.delete_url) + '" title="Delete"><i class="fas fa-trash"></i></button>';
-                    }
-                    return h + '</div>';
-                } },
-                { data: 'created_at', visible: false, searchable: false }
-            ],
+                { data: 'contacts', orderable: !isEmail }
+        ];
+        columns.push({ data: 'sent', render: function (v) { return isEmail ? window.AppDT.pill(v, 'sent') : v; } });
+        if (isEmail) {
+            // Date sits right after the campaign name.
+            columns.splice(1, 0, { data: null, orderable: false, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.sent_date); } });
+        }
+        if (isEmail) {
+            var report = function (key, type) {
+                return { data: null, orderable: false, className: 'text-center', render: function (r) { return r.tracked ? window.AppDT.pill(r[key], type) : noData; } };
+            };
+            columns.push(report('delivered', 'delivered'));
+            columns.push({ data: null, orderable: false, className: 'text-center', render: function (r) { return r.skipped === null ? noData : window.AppDT.pill(r.skipped, 'skipped'); } });
+            columns.push(report('bounced', 'bounced'), count('failed', 'failed'));
+            columns.push(count('opened', 'opens'), count('clicked', 'clicks'));
+            columns.push({ data: null, orderable: false, className: 'text-center', render: function (r) { return Number(r.open_rate || 0) + '%'; } });
+        }
+        columns.push(
+            { data: null, orderable: false, className: 'text-end', render: function (r) {
+                var h = '<div class="table-actions justify-content-end">'
+                    + '<a class="btn btn-sm btn-outline-secondary" href="' + esc(r.view_url) + '" title="View"><i class="fas fa-eye"></i></a>';
+                if (r.can_edit) {
+                    h += '<a class="btn btn-sm btn-outline-secondary" href="' + esc(r.edit_url) + '" title="Edit"><i class="fas fa-edit"></i></a>';
+                }
+                if (r.can_delete) {
+                    h += '<button type="button" class="btn btn-sm btn-outline-danger" data-confirm-delete data-url="' + esc(r.delete_url) + '" title="Delete"><i class="fas fa-trash"></i></button>';
+                }
+                return h + '</div>';
+            } },
+            { data: 'created_at', visible: false, searchable: false }
+        );
+
+        var dt = window.AppDT.table('#campaignsTable', {
+            // Channel is fixed per page (the tabs navigate), so it travels in the URL.
+            url: String($t.data('url')) + '?channel=' + encodeURIComponent(channel),
+            search: { search: $.trim($('#campaignSearch').val()) },
+            filters: { status: '#campaignStatus' },
+            order: [order],
+            emptyText: String($t.data('emptyText') || 'No campaigns found'),
+            columns: columns,
             drawCallback: function () {
                 var info = this.api().page.info();
                 $('#campaignTotal').text(info.recordsDisplay + ' total');
                 $('#campaignEmptyCta').toggleClass('d-none', info.recordsTotal > 0);
+                var json = this.api().ajax.json();
+                var totals = json && json.totals;
+                if (!totals) return;
+                $('#campaignsTable tfoot [data-total]').each(function () {
+                    var key = $(this).data('total');
+                    $(this).text(key === 'open_rate' ? totals[key] + '%' : Number(totals[key] || 0).toLocaleString());
+                });
             }
         });
         if (!dt) return null;

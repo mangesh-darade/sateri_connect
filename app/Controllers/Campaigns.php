@@ -1374,6 +1374,61 @@ class Campaigns extends BaseController
     }
 
     /**
+     * Adds delivery numbers to the email rows on the page, and a Total row over every campaign that matches
+     * the search box and status filter.
+     *
+     * @param array<string,mixed> $table
+     *
+     * @return array<string,mixed>
+     */
+    private function withEmailStats(array $table, callable $statusFilter): array
+    {
+        $builder = db_connect()->table('email_html_campaigns c')->select('c.id, c.sent_count, c.failed_count');
+        $statusFilter($builder, $this->request->getGet() ?? []);
+        $search = $this->request->getGet('search');
+        $search = is_array($search) && is_scalar($search['value'] ?? null) ? mb_substr(trim((string) $search['value']), 0, 200) : '';
+        if ($search !== '') {
+            $builder->groupStart()->like('c.name', $search)->orLike('c.label_name', $search)->orLike('c.subject', $search)->groupEnd();
+        }
+        $all = $builder->get()->getResultArray();
+        $ids = array_map('intval', array_column($all, 'id'));
+
+        $service  = new \App\Libraries\ReportService();
+        $stats    = $service->emailCampaignStats($ids);
+        $contacts = $service->emailContactCounts($ids);
+        $skipped  = $service->emailSkippedCounts($ids);
+
+        foreach ($table['data'] as &$row) {
+            $mine             = $stats[$row['id']] ?? [];
+            $row['contacts']  = $contacts[$row['id']] ?? 0;
+            $row['sent_date'] = format_app_datetime($mine['first_sent_at'] ?? null, 'd-M-Y', '—');
+            $row['delivered'] = $mine['delivered'] ?? 0;
+            $row['bounced']   = $mine['bounced'] ?? 0;
+            $row['skipped']   = $skipped[$row['id']] ?? null;
+            $row['tracked']   = $mine['tracked'] ?? false;
+            $row['opened']    = $mine['opened'] ?? 0;
+            $row['clicked']   = $mine['clicked'] ?? 0;
+            $row['open_rate'] = $row['sent'] > 0 ? round(($row['opened'] / $row['sent']) * 100, 1) : 0.0;
+        }
+        unset($row);
+
+        $totals = [
+            'contacts'  => array_sum($contacts),
+            'sent'      => (int) array_sum(array_column($all, 'sent_count')),
+            'delivered' => array_sum(array_column($stats, 'delivered')),
+            'bounced'   => array_sum(array_column($stats, 'bounced')),
+            'skipped'   => array_sum($skipped),
+            'failed'    => (int) array_sum(array_column($all, 'failed_count')),
+            'opened'    => array_sum(array_column($stats, 'opened')),
+            'clicked'   => array_sum(array_column($stats, 'clicked')),
+        ];
+        $totals['open_rate'] = $totals['sent'] > 0 ? round(($totals['opened'] / $totals['sent']) * 100, 1) : 0.0;
+        $table['totals']     = $totals;
+
+        return $table;
+    }
+
+    /**
      * Server-side rows for the campaigns hub table (one channel at a time: whatsapp | email).
      */
     public function data(): ResponseInterface
@@ -1401,15 +1456,15 @@ class Campaigns extends BaseController
                 return $this->response->setJSON(['draw' => (int) ($this->request->getGet('draw') ?? 0), 'recordsTotal' => 0, 'recordsFiltered' => 0, 'data' => []]);
             }
 
-            return $this->response->setJSON(DataTablesQuery::respond($this->request, [
+            $table = DataTablesQuery::respond($this->request, [
                 'builder' => static fn () => db_connect()->table('email_html_campaigns c')
                     ->select("c.id, c.name, c.label_name, c.subject, c.status, c.sent_count, c.failed_count, c.created_at,"
                         . " CASE WHEN c.recipients_json IS NULL OR c.recipients_json IN ('', '[]', 'null') THEN 0"
                         . " ELSE LENGTH(c.recipients_json) - LENGTH(REPLACE(c.recipients_json, ',', '')) + 1 END AS contacts", false),
-                'columns'  => [0 => 'c.name', 1 => 'c.label_name', 2 => 'c.subject', 4 => 'c.status', 5 => 'contacts', 6 => 'c.sent_count', 8 => 'c.created_at'],
+                'columns'  => [0 => 'c.name', 2 => 'c.label_name', 3 => 'c.subject', 5 => 'c.status', 6 => 'contacts', 7 => 'c.sent_count', 11 => 'c.failed_count', 16 => 'c.created_at'],
                 'search'   => ['c.name', 'c.label_name', 'c.subject'],
                 'filters'  => $statusFilter('c.status'),
-                'order'    => [8, 'desc'],
+                'order'    => [16, 'desc'],
                 'tiebreak' => 'c.id',
                 'map'      => static fn (array $r): array => [
                     'id'           => (int) $r['id'],
@@ -1421,12 +1476,15 @@ class Campaigns extends BaseController
                     'status_badge' => view('partials/status_badge', ['status' => $r['status']]),
                     'contacts'     => (int) $r['contacts'],
                     'sent'         => (int) $r['sent_count'],
+                    'failed'       => (int) $r['failed_count'],
                     'created_at'   => ! empty($r['created_at']) ? format_app_datetime($r['created_at']) : '',
                     'view_url'     => site_url('campaigns/email/' . (int) $r['id']),
                     'can_edit'     => false,
                     'can_delete'   => false,
                 ],
-            ]));
+            ]);
+
+            return $this->response->setJSON($this->withEmailStats($table, $statusFilter('c.status')));
         }
 
         $tags = [];
