@@ -8,6 +8,11 @@
 
     if (!$ || !window.AppDT) return;
 
+    // No per-address records and no delivery reports: the number is unknown, not zero.
+    function noReport(r) {
+        return r.skipped_count === null && !r.delivered_count && !r.bounced_count;
+    }
+
     var esc = AppDT.esc;
     var STATUS = {
         pending: 'warning', sent: 'primary', delivered: 'success', read: 'success', failed: 'danger',
@@ -61,14 +66,29 @@
             ]
         },
         'email-campaigns': {
-            order: [[1, 'desc']], empty: 'No emails in this date range.',
+            order: [[3, 'desc']], empty: 'No emails in this date range.',
+            // Total row in the table footer; the numbers come from the server, so they cover every page.
+            draw: function () {
+                var json = this.api().ajax.json();
+                var totals = json && json.totals;
+                if (!totals) return;
+                $(this).find('tfoot [data-total]').each(function () {
+                    var key = $(this).data('total');
+                    $(this).text(key === 'open_rate' ? totals[key] + '%' : num(totals[key]));
+                });
+            },
             columns: [
                 { data: null, className: 'fw-semibold', render: function (r) { return esc(r.name); } },
-                { data: 'sent_count', className: 'num', render: function (v) { return num(v); } },
-                { data: 'queued_count', className: 'num', render: function (v) { return zero(v); } },
-                { data: 'failed_count', className: 'num', render: function (v) { return zero(v, 'rpt-bad'); } },
-                { data: 'opened_count', className: 'num', render: function (v) { return zero(v); } },
-                { data: 'clicked_count', className: 'num', render: function (v) { return zero(v); } },
+                { data: null, className: 'small text-muted text-nowrap', render: function (r) { return esc(r.first_sent_at); } },
+                { data: 'contact_count', orderable: false, className: 'num', render: function (v) { return zero(v); } },
+                { data: 'sent_count', className: 'num', render: function (v) { return AppDT.pill(v, 'sent'); } },
+                { data: 'delivered_count', className: 'num', render: function (v, t, r) { return noReport(r) ? '<span class="text-muted">—</span>' : AppDT.pill(v, 'delivered'); } },
+                { data: null, orderable: false, className: 'num', render: function (r) { return r.skipped_count === null ? '<span class="text-muted">—</span>' : AppDT.pill(r.skipped_count, 'skipped'); } },
+                { data: 'bounced_count', className: 'num', render: function (v, t, r) { return noReport(r) ? '<span class="text-muted">—</span>' : AppDT.pill(v, 'bounced'); } },
+                { data: 'queued_count', className: 'num', render: function (v) { return AppDT.pill(v, 'queued'); } },
+                { data: 'failed_count', className: 'num', render: function (v) { return AppDT.pill(v, 'failed'); } },
+                { data: 'opened_count', className: 'num', render: function (v) { return AppDT.pill(v, 'opens'); } },
+                { data: 'clicked_count', className: 'num', render: function (v) { return AppDT.pill(v, 'clicks'); } },
                 { data: null, className: 'num', render: function (r) { return '<div class="rpt-rate">' + rate(r.open_rate, true, '#0284c7') + '</div>'; } },
                 { data: null, orderable: false, className: 'text-end text-nowrap', render: function (r) {
                     return r.focus_url ? '<a href="' + esc(r.focus_url) + '" class="btn btn-sm btn-outline-secondary py-0">Focus</a>' : '';
@@ -153,6 +173,7 @@
             order: def.order,
             emptyText: def.empty,
             pageLength: 25,
+            drawCallback: def.draw,
             columns: def.columns
         });
     });

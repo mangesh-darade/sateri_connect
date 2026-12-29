@@ -143,19 +143,23 @@ class Reports extends BaseController
             return $this->response->setJSON($this->emptyTable());
         }
 
-        return $this->response->setJSON(DataTablesQuery::respond($this->request, [
+        $table = DataTablesQuery::respond($this->request, [
             'builder'  => static fn () => $service->emailCampaignTable($range['from_utc'], $range['to_utc'], $id),
             'columns'  => [
-                0 => 'x.name', 1 => 'x.sent_count', 2 => 'x.queued_count', 3 => 'x.failed_count', 4 => 'x.opened_count',
-                5 => 'x.clicked_count', 6 => '(x.opened_count / NULLIF(x.sent_count, 0))',
+                0 => 'x.name', 1 => 'x.first_sent_at', 3 => 'x.sent_count', 4 => 'x.delivered_count', 6 => 'x.bounced_count',
+                7 => 'x.queued_count', 8 => 'x.failed_count', 9 => 'x.opened_count', 10 => 'x.clicked_count',
+                11 => '(x.opened_count / NULLIF(x.sent_count, 0))',
             ],
             'search'   => ['x.name'],
-            'order'    => [1, 'desc'],
+            'order'    => [3, 'desc'],
             'tiebreak' => 'x.id',
             'map'      => static fn (array $r): array => [
                 'id'            => (int) $r['id'],
                 'name'          => (string) $r['name'],
+                'first_sent_at' => format_app_datetime($r['first_sent_at'] ?? null, 'd-M-Y', '—'),
                 'sent_count'    => (int) $r['sent_count'],
+                'delivered_count' => (int) $r['delivered_count'],
+                'bounced_count'   => (int) $r['bounced_count'],
                 'queued_count'  => (int) $r['queued_count'],
                 'failed_count'  => (int) $r['failed_count'],
                 'opened_count'  => (int) $r['opened_count'],
@@ -165,7 +169,51 @@ class Reports extends BaseController
                     ? site_url('reports/email?' . http_build_query(['from' => $range['from'], 'to' => $range['to'], 'campaign_id' => (int) $r['id']]))
                     : '',
             ],
-        ]));
+        ]);
+
+        // Contacts chosen per campaign, looked up only for the rows on this page.
+        $contacts = $service->emailContactCounts(array_column($table['data'], 'id'));
+        $skipped  = $service->emailSkippedCounts(array_column($table['data'], 'id'));
+        foreach ($table['data'] as &$row) {
+            $row['contact_count'] = $contacts[$row['id']] ?? 0;
+            $row['skipped_count'] = $skipped[$row['id']] ?? null;
+        }
+        unset($row);
+
+        // Total row: every campaign matching the period and search box, not only the page on screen.
+        $builder = $service->emailCampaignTable($range['from_utc'], $range['to_utc'], $id)
+            ->select('SUM(x.sent_count) AS sent_count, SUM(x.queued_count) AS queued_count, SUM(x.failed_count) AS failed_count, '
+                . 'SUM(x.opened_count) AS opened_count, SUM(x.clicked_count) AS clicked_count, '
+                . 'SUM(x.delivered_count) AS delivered_count, SUM(x.bounced_count) AS bounced_count', false);
+        $search = $this->request->getGet('search');
+        $search = is_array($search) && is_scalar($search['value'] ?? null) ? mb_substr(trim((string) $search['value']), 0, 200) : '';
+        if ($search !== '') {
+            $builder->like('x.name', $search);
+        }
+        $sum = $builder->get()->getRowArray() ?: [];
+
+        $matching = $service->emailCampaignTable($range['from_utc'], $range['to_utc'], $id)->select('x.id');
+        if ($search !== '') {
+            $matching->like('x.name', $search);
+        }
+        $ids = array_map('intval', array_column($matching->get()->getResultArray(), 'id'));
+
+        $table['totals'] = [
+            'contact_count' => array_sum($service->emailContactCounts($ids)),
+            'skipped_count' => array_sum($service->emailSkippedCounts($ids)),
+            'sent_count'    => (int) ($sum['sent_count'] ?? 0),
+            'queued_count'  => (int) ($sum['queued_count'] ?? 0),
+            'failed_count'  => (int) ($sum['failed_count'] ?? 0),
+            'opened_count'  => (int) ($sum['opened_count'] ?? 0),
+            'clicked_count' => (int) ($sum['clicked_count'] ?? 0),
+            'delivered_count' => (int) ($sum['delivered_count'] ?? 0),
+            'bounced_count'   => (int) ($sum['bounced_count'] ?? 0),
+        ];
+        $table['totals']['open_rate'] = $table['totals']['sent_count'] > 0
+            ? round(($table['totals']['opened_count'] / $table['totals']['sent_count']) * 100, 1)
+            : 0.0;
+
+        return $this->response->setJSON($table);
     }
 
     /** DataTables JSON: individual email sends. */
@@ -650,7 +698,7 @@ class Reports extends BaseController
         if ($report['campaigns'] !== []) {
             $html .= '<h2 style="font-size:16px;margin-top:24px">Campaigns in this period</h2><table><thead><tr>';
             if ($channel === 'email') {
-                $html .= '<th>Campaign</th><th>Sent</th><th>Queued</th><th>Failed</th><th>Opens</th><th>Clicks</th>';
+                $html .= '<th>Campaign</th><th>Date</th><th>Contact</th><th>Sent</th><th>Delivered</th><th>Skipped</th><th>Bounced</th><th>Queued</th><th>Failed</th><th>Opens</th><th>Clicks</th>';
             } else {
                 $html .= '<th>Campaign</th><th>Sent</th><th>Delivered</th><th>Read</th><th>Failed</th><th>Pending</th><th>Replies</th>';
             }
@@ -658,7 +706,14 @@ class Reports extends BaseController
             foreach ($report['campaigns'] as $row) {
                 $html .= '<tr><td>' . esc((string) ($row['name'] ?? '')) . '</td>';
                 if ($channel === 'email') {
-                    $html .= '<td>' . (int) ($row['sent_count'] ?? 0) . '</td>'
+                    // No per-address records and no delivery reports: the number is unknown, not zero.
+                    $noReport = ! isset($row['skipped_count']) && empty($row['delivered_count']) && empty($row['bounced_count']);
+                    $html .= '<td>' . esc(format_app_datetime($row['first_sent_at'] ?? null, 'd-M-Y', '—')) . '</td>'
+                        . '<td>' . (int) ($row['contact_count'] ?? 0) . '</td>'
+                        . '<td>' . (int) ($row['sent_count'] ?? 0) . '</td>'
+                        . '<td>' . ($noReport ? '—' : (int) ($row['delivered_count'] ?? 0)) . '</td>'
+                        . '<td>' . (isset($row['skipped_count']) ? (int) $row['skipped_count'] : '—') . '</td>'
+                        . '<td>' . ($noReport ? '—' : (int) ($row['bounced_count'] ?? 0)) . '</td>'
                         . '<td>' . (int) ($row['queued_count'] ?? 0) . '</td>'
                         . '<td>' . (int) ($row['failed_count'] ?? 0) . '</td>'
                         . '<td>' . (int) ($row['opened_count'] ?? 0) . '</td>'
@@ -670,6 +725,13 @@ class Reports extends BaseController
                         . '<td>' . (int) ($row['failed_count'] ?? 0) . '</td>'
                         . '<td>' . (int) ($row['pending_count'] ?? 0) . '</td>'
                         . '<td>' . (int) ($row['reply_count'] ?? 0) . '</td>';
+                }
+                $html .= '</tr>';
+            }
+            if ($channel === 'email') {
+                $html .= '<tr><th>Total</th><th></th><th>' . (int) array_sum(array_column($report['campaigns'], 'contact_count')) . '</th>';
+                foreach (['sent_count', 'delivered_count', 'skipped_count', 'bounced_count', 'queued_count', 'failed_count', 'opened_count', 'clicked_count'] as $key) {
+                    $html .= '<th>' . (int) array_sum(array_column($report['campaigns'], $key)) . '</th>';
                 }
                 $html .= '</tr>';
             }
@@ -719,7 +781,7 @@ class Reports extends BaseController
             }
             $filename = 'campaign_' . $campaignId . '_contacts_' . str_replace('-', '', app_today_ymd()) . '.csv';
         } elseif ($channel === 'email') {
-            $csv = "section,name,sent,queued,failed,opened,clicked\n";
+            $csv = "section,name,sent,queued,failed,opened,clicked,first_sent_date,delivered,bounced,contacts,skipped\n";
             foreach ($report['daily'] as $row) {
                 $csv .= implode(',', [
                     'daily',
@@ -729,6 +791,11 @@ class Reports extends BaseController
                     (int) ($row['failed'] ?? 0),
                     0,
                     0,
+                    '',
+                    '',
+                    '',
+                    '',
+                    '',
                 ]) . "\n";
             }
             foreach ($report['campaigns'] as $r) {
@@ -740,7 +807,22 @@ class Reports extends BaseController
                     (int) ($r['failed_count'] ?? 0),
                     (int) ($r['opened_count'] ?? 0),
                     (int) ($r['clicked_count'] ?? 0),
+                    $this->csvCell(format_app_datetime($r['first_sent_at'] ?? null, 'Y-m-d', '')),
+                    (int) ($r['delivered_count'] ?? 0),
+                    (int) ($r['bounced_count'] ?? 0),
+                    (int) ($r['contact_count'] ?? 0),
+                    isset($r['skipped_count']) ? (int) $r['skipped_count'] : '',
                 ]) . "\n";
+            }
+            if ($report['campaigns'] !== []) {
+                $totals = [];
+                foreach (['sent_count', 'queued_count', 'failed_count', 'opened_count', 'clicked_count'] as $key) {
+                    $totals[] = (int) array_sum(array_column($report['campaigns'], $key));
+                }
+                $csv .= 'campaign_total,"Total",' . implode(',', $totals) . ',,' . (int) array_sum(array_column($report['campaigns'], 'delivered_count'))
+                    . ',' . (int) array_sum(array_column($report['campaigns'], 'bounced_count'))
+                    . ',' . (int) array_sum(array_column($report['campaigns'], 'contact_count'))
+                    . ',' . (int) array_sum(array_column($report['campaigns'], 'skipped_count')) . "\n";
             }
             $filename = 'email_report_' . str_replace('-', '', app_today_ymd()) . '.csv';
         } else {
@@ -951,6 +1033,8 @@ class Reports extends BaseController
         if ($channel === 'email') {
             return [
                 ['Sent', (string) (int) ($summary['sent'] ?? 0)],
+                ['Delivered', (string) (int) ($summary['delivered'] ?? 0)],
+                ['Bounced', (string) (int) ($summary['bounced'] ?? 0)],
                 ['Queued', (string) (int) ($summary['queued'] ?? 0)],
                 ['Failed', (string) (int) ($summary['failed'] ?? 0)],
                 ['Unique opens', (string) (int) ($summary['opened'] ?? 0)],

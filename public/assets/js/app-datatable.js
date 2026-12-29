@@ -32,6 +32,12 @@
         return esc(symbol || '') + esc(v);
     }
 
+    // Coloured number for email counts; `type` is sent, delivered, bounced, queued, failed, opens or clicks.
+    function pill(v, type) {
+        v = Number(v || 0);
+        return '<span class="ec-pill ec-' + type + (v > 0 ? '' : ' ec-zero') + '">' + v.toLocaleString() + '</span>';
+    }
+
     function table(selector, opts) {
         var $t = $(selector);
         if (!$t.length) return null;
@@ -93,5 +99,5 @@
         return dt;
     }
 
-    window.AppDT = { table: table, esc: esc, escAttr: esc, money: money };
+    window.AppDT = { table: table, pill: pill, esc: esc, escAttr: esc, money: money };
 })(window, window.jQuery);

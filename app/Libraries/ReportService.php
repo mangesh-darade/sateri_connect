@@ -680,7 +680,7 @@ class ReportService
     }
 
     /**
-     * @return array{sent:int,failed:int,queued:int,total:int,opened:int,clicked:int,open_rate:float,click_rate:float,ctor:float,fail_rate:float,unsubscribes:int}
+     * @return array{sent:int,failed:int,queued:int,total:int,opened:int,clicked:int,delivered:int,bounced:int,open_rate:float,click_rate:float,ctor:float,fail_rate:float,unsubscribes:int}
      */
     public function emailSummary(string $fromUtc, string $toUtc, ?int $campaignId = null): array
     {
@@ -697,6 +697,8 @@ class ReportService
             'total'        => (int) ($row['total'] ?? 0),
             'opened'       => $opened,
             'clicked'      => $clicked,
+            'delivered'    => (int) ($row['delivered'] ?? 0),
+            'bounced'      => (int) ($row['bounced'] ?? 0),
             'open_rate'    => $this->rate($opened, $sent),
             'click_rate'   => $this->rate($clicked, $sent),
             'ctor'         => $this->rate($clicked, $opened),
@@ -761,7 +763,8 @@ class ReportService
                 . "SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued_count, "
                 . EmailLogModel::SUM_FAILED . ' AS failed_count, '
                 . EmailLogModel::SUM_OPENED . ' AS opened_count, '
-                . EmailLogModel::SUM_CLICKED . ' AS clicked_count',
+                . EmailLogModel::SUM_CLICKED . ' AS clicked_count, MIN(created_at) AS first_sent_at, '
+                . EmailLogModel::SUM_DELIVERED . ' AS delivered_count, ' . EmailLogModel::SUM_BOUNCED . ' AS bounced_count',
                 false
             )
             ->where('created_at >=', $fromUtc)
@@ -789,20 +792,27 @@ class ReportService
             $ids[] = $campaignId;
         }
 
-        $names = $this->emailNamesById($ids);
-        $out   = [];
+        $names    = $this->emailNamesById($ids);
+        $contacts = $this->emailContactCounts($ids);
+        $skipped  = $this->emailSkippedCounts($ids);
+        $out      = [];
         foreach ($ids as $id) {
             $row = $live[$id] ?? [];
             $sent = (int) ($row['sent_count'] ?? 0);
             $out[] = [
                 'id'            => $id,
                 'name'          => $names[$id] ?? ('Campaign #' . $id),
+                'contact_count' => $contacts[$id] ?? 0,
+                'skipped_count' => $skipped[$id] ?? null,
                 'sent_count'    => $sent,
                 'queued_count'  => (int) ($row['queued_count'] ?? 0),
                 'failed_count'  => (int) ($row['failed_count'] ?? 0),
                 'opened_count'  => (int) ($row['opened_count'] ?? 0),
                 'clicked_count' => (int) ($row['clicked_count'] ?? 0),
                 'open_rate'     => $this->rate((int) ($row['opened_count'] ?? 0), $sent),
+                'first_sent_at' => (string) ($row['first_sent_at'] ?? ''),
+                'delivered_count' => (int) ($row['delivered_count'] ?? 0),
+                'bounced_count'   => (int) ($row['bounced_count'] ?? 0),
             ];
         }
 
@@ -814,17 +824,175 @@ class ReportService
                 $out[] = [
                     'id'            => 0,
                     'name'          => 'Single, bulk, and drip',
+                    'contact_count' => 0,
+                    'skipped_count' => null,
                     'sent_count'    => $sent,
                     'queued_count'  => (int) ($other['queued'] ?? 0),
                     'failed_count'  => (int) ($other['failed'] ?? 0),
                     'opened_count'  => (int) ($other['opened'] ?? 0),
                     'clicked_count' => (int) ($other['clicked'] ?? 0),
                     'open_rate'     => $this->rate((int) ($other['opened'] ?? 0), $sent),
+                    'first_sent_at' => (string) ($other['first_sent_at'] ?? ''),
+                    'delivered_count' => (int) ($other['delivered'] ?? 0),
+                    'bounced_count'   => (int) ($other['bounced'] ?? 0),
                 ];
             }
         }
 
         usort($out, static fn (array $a, array $b): int => ($b['sent_count'] <=> $a['sent_count']) ?: strcmp($a['name'], $b['name']));
+
+        return $out;
+    }
+
+    /**
+     * All-time delivery and engagement numbers of email campaigns, counted per recipient.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int,array{delivered:int,bounced:int,opened:int,clicked:int,first_sent_at:string,tracked:bool}>
+     */
+    public function emailCampaignStats(array $ids): array
+    {
+        if ($ids === [] || ! db_connect()->tableExists('email_logs')) {
+            return [];
+        }
+
+        $builder = db_connect()->table('email_logs')
+            ->select(
+                'html_campaign_id, ' . EmailLogModel::SUM_DELIVERED . ' AS delivered, ' . EmailLogModel::SUM_BOUNCED . ' AS bounced, '
+                . EmailLogModel::SUM_OPENED . ' AS opened, ' . EmailLogModel::SUM_CLICKED . ' AS clicked, MIN(created_at) AS first_sent_at, MAX(COALESCE(rc.is_tracked, 0)) AS is_tracked',
+                false
+            )
+            ->whereIn('html_campaign_id', $ids)
+            ->groupBy('html_campaign_id');
+        model(EmailLogModel::class)->joinRecipientCounts($builder);
+
+        $out = [];
+        foreach ($builder->get()->getResultArray() as $row) {
+            $out[(int) $row['html_campaign_id']] = [
+                'delivered'     => (int) $row['delivered'],
+                'bounced'       => (int) $row['bounced'],
+                'opened'        => (int) $row['opened'],
+                'clicked'       => (int) $row['clicked'],
+                'first_sent_at' => (string) $row['first_sent_at'],
+                'tracked'       => (int) $row['is_tracked'] === 1,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Unique lower-cased emails chosen for an email campaign: its saved list, or the contacts of its group.
+     *
+     * @param array<string,mixed> $campaign needs `recipients` and `label_name`
+     *
+     * @return list<string>
+     */
+    public function emailContactList(array $campaign): array
+    {
+        $recipients = is_array($campaign['recipients'] ?? null) ? $campaign['recipients'] : [];
+        if ($recipients === [] && ! empty($campaign['label_name'])) {
+            $tagModel = model(\App\Models\TagModel::class);
+            $tag = $tagModel->where('name', $campaign['label_name'])->first();
+            if (! $tag && ctype_digit((string) $campaign['label_name'])) {
+                $tag = $tagModel->find((int) $campaign['label_name']);
+            }
+            if ($tag) {
+                foreach ($tagModel->getContacts((int) $tag['id']) as $contact) {
+                    $email = strtolower(trim((string) ($contact['email'] ?? '')));
+                    if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                        $recipients[] = $email;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique(array_map(static fn ($e): string => strtolower(trim((string) $e)), $recipients)));
+    }
+
+    /**
+     * Contacts chosen for each email campaign: its saved recipient list, or the contacts of its group.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int,int> campaign id => number of contacts
+     */
+    public function emailContactCounts(array $ids): array
+    {
+        return array_map('count', $this->emailContactLists($ids));
+    }
+
+    /**
+     * Chosen contacts that were never mailed (bounced earlier, unsubscribed or invalid), same rule as the
+     * "skipped" status on the campaign page. Campaigns without per-address tracking are left out.
+     *
+     * @param list<int> $ids
+     *
+     * @return array<int,int> campaign id => number skipped
+     */
+    public function emailSkippedCounts(array $ids): array
+    {
+        if ($ids === [] || ! db_connect()->tableExists('email_recipient_events')) {
+            return [];
+        }
+
+        $rows = db_connect()->table('email_recipient_events')
+            ->select("campaign_id, email, MAX(event_type = 'sent') AS was_sent", false)
+            ->whereIn('campaign_id', $ids)
+            ->whereIn('event_type', ['sent', 'failed', 'delivery', 'bounce'])
+            ->groupBy('campaign_id, email')
+            ->get()->getResultArray();
+
+        $mailed  = [];
+        $tracked = [];
+        foreach ($rows as $row) {
+            $mailed[(int) $row['campaign_id']][strtolower((string) $row['email'])] = true;
+            if ((int) $row['was_sent'] === 1) {
+                $tracked[(int) $row['campaign_id']] = true;
+            }
+        }
+        $mailed = array_intersect_key($mailed, $tracked);
+        if ($mailed === []) {
+            return [];
+        }
+
+        $sent = db_connect()->table('email_html_campaigns')
+            ->select('id')
+            ->whereIn('id', array_keys($mailed))
+            ->where('status', 'sent')
+            ->get()->getResultArray();
+
+        $out = [];
+        foreach ($this->emailContactLists(array_map('intval', array_column($sent, 'id'))) as $id => $emails) {
+            $out[$id] = count(array_diff($emails, array_keys($mailed[$id])));
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<int> $ids
+     *
+     * @return array<int,list<string>> campaign id => chosen emails
+     */
+    private function emailContactLists(array $ids): array
+    {
+        if ($ids === [] || ! db_connect()->tableExists('email_html_campaigns')) {
+            return [];
+        }
+
+        $rows = db_connect()->table('email_html_campaigns')
+            ->select('id, recipients_json, label_name')
+            ->whereIn('id', $ids)
+            ->get()->getResultArray();
+
+        $out = [];
+        foreach ($rows as $row) {
+            $emails = json_decode((string) ($row['recipients_json'] ?? ''), true);
+            $row['recipients'] = is_array($emails) ? $emails : [];
+            $out[(int) $row['id']] = $this->emailContactList($row);
+        }
 
         return $out;
     }
@@ -913,7 +1081,8 @@ class ReportService
 
     /**
      * One row per email campaign; sends without a campaign (single, bulk, drip) are one row with id 0 when no
-     * campaign filter is active. Columns: id, name, sent_count, queued_count, failed_count, opened_count, clicked_count.
+     * campaign filter is active. Columns: id, name, sent_count, queued_count, failed_count, opened_count, clicked_count,
+     * first_sent_at (first send in the range).
      */
     public function emailCampaignTable(string $fromUtc, string $toUtc, ?int $campaignId): BaseBuilder
     {
@@ -932,7 +1101,9 @@ class ReportService
                 SUM(CASE WHEN l.status = 'queued' THEN 1 ELSE 0 END) AS queued_count,
                 {$sums[1]} AS failed_count,
                 {$sums[2]} AS opened_count,
-                {$sums[3]} AS clicked_count", false)
+                {$sums[3]} AS clicked_count,
+                MIN(l.created_at) AS first_sent_at,
+                " . EmailLogModel::SUM_DELIVERED . ' AS delivered_count, ' . EmailLogModel::SUM_BOUNCED . ' AS bounced_count', false)
             ->join('email_html_campaigns h', 'h.id = l.html_campaign_id', 'left')
             ->where('l.created_at >=', $fromUtc)
             ->where('l.created_at <=', $toUtc)
@@ -1177,7 +1348,7 @@ class ReportService
     }
 
     /**
-     * @return array{sent:int,failed:int,queued:int,total:int,opened:int,clicked:int}
+     * @return array{sent:int,failed:int,queued:int,total:int,opened:int,clicked:int,first_sent_at?:string,delivered?:int,bounced?:int}
      */
     private function emailAggregate(string $fromUtc, string $toUtc, ?int $campaignId, bool $onlyWithoutCampaign): array
     {
@@ -1190,7 +1361,8 @@ class ReportService
             ->select(
                 EmailLogModel::SUM_SENT . ' AS sent, ' . EmailLogModel::SUM_FAILED . " AS failed,
                 SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END) AS queued, "
-                . EmailLogModel::SUM_OPENED . ' AS opened, ' . EmailLogModel::SUM_CLICKED . ' AS clicked',
+                . EmailLogModel::SUM_OPENED . ' AS opened, ' . EmailLogModel::SUM_CLICKED . ' AS clicked, MIN(created_at) AS first_sent_at, '
+                . EmailLogModel::SUM_DELIVERED . ' AS delivered, ' . EmailLogModel::SUM_BOUNCED . ' AS bounced',
                 false
             )
             ->where('created_at >=', $fromUtc)
@@ -1215,6 +1387,9 @@ class ReportService
             'total'   => (int) ($row['sent'] ?? 0) + (int) ($row['failed'] ?? 0) + (int) ($row['queued'] ?? 0),
             'opened'  => (int) ($row['opened'] ?? 0),
             'clicked' => (int) ($row['clicked'] ?? 0),
+            'first_sent_at' => (string) ($row['first_sent_at'] ?? ''),
+            'delivered' => (int) ($row['delivered'] ?? 0),
+            'bounced'   => (int) ($row['bounced'] ?? 0),
         ];
     }
 

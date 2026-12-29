@@ -98,7 +98,8 @@ class EmailLogModel extends Model
 
     /*
      * One send log can hold many recipients, so email numbers are counted per recipient from
-     * email_recipient_events. A log with no recipient rows (old sends) still counts as one email.
+     * email_recipient_events. An old campaign send with no recipient rows takes the number saved on the
+     * campaign; any other log without rows counts as one email.
      * Use these sums only on a query that went through joinRecipientCounts().
      */
     private const TRACKED = 'COALESCE(rc.n_sent, 0) + COALESCE(rc.n_failed, 0) > 0';
@@ -108,16 +109,37 @@ class EmailLogModel extends Model
     public const SUM_OPENED  = 'SUM(CASE WHEN rc.n_open > 0 THEN rc.n_open WHEN open_count > 0 THEN 1 ELSE 0 END)';
     public const SUM_CLICKED = 'SUM(CASE WHEN rc.n_click > 0 THEN rc.n_click WHEN click_count > 0 THEN 1 ELSE 0 END)';
 
+    // Delivery and bounce come only from Amazon SES notifications, so sends without them count as zero.
+    public const SUM_DELIVERED = 'SUM(COALESCE(rc.n_delivery, 0))';
+    public const SUM_BOUNCED   = 'SUM(COALESCE(rc.n_bounce, 0))';
+
     public function joinRecipientCounts($builder, ?string $alias = null): void
     {
         $events = $this->db->prefixTable('email_recipient_events');
 
         $counts = "SELECT log_id, SUM(event_type = 'sent') AS n_sent, SUM(event_type = 'failed') AS n_failed,"
-            . " SUM(event_type = 'open') AS n_open, SUM(event_type = 'click') AS n_click"
+            . " SUM(event_type = 'open') AS n_open, SUM(event_type = 'click') AS n_click,"
+            . " SUM(event_type = 'delivery') AS n_delivery, SUM(event_type = 'bounce') AS n_bounce,"
+            . " MAX(event_type = 'sent') AS is_tracked"
             . " FROM {$events} GROUP BY log_id";
+
         // A client without the recipient table yet keeps the old one-per-log numbers.
         if (! $this->db->tableExists('email_recipient_events')) {
-            $counts = 'SELECT 0 AS log_id, 0 AS n_sent, 0 AS n_failed, 0 AS n_open, 0 AS n_click';
+            $counts = 'SELECT 0 AS log_id, 0 AS n_sent, 0 AS n_failed, 0 AS n_open, 0 AS n_click, 0 AS n_delivery, 0 AS n_bounce, 0 AS is_tracked';
+        } elseif ($this->db->tableExists('email_html_campaigns')) {
+            $logs      = $this->db->prefixTable($this->table);
+            $campaigns = $this->db->prefixTable('email_html_campaigns');
+            // Only when the campaign has a single send log, otherwise its saved number cannot be split.
+            $old = "SELECT l.id AS log_id, h.sent_count AS n_sent, h.failed_count AS n_failed, 0 AS n_open, 0 AS n_click,"
+                . " 0 AS n_delivery, 0 AS n_bounce, 0 AS is_tracked"
+                . " FROM {$logs} l JOIN {$campaigns} h ON h.id = l.html_campaign_id"
+                . " JOIN (SELECT MAX(id) AS id FROM {$logs} WHERE html_campaign_id IS NOT NULL"
+                . " GROUP BY html_campaign_id HAVING COUNT(*) = 1) one ON one.id = l.id"
+                . " WHERE l.status = 'sent' AND h.sent_count > 0"
+                . " AND NOT EXISTS (SELECT 1 FROM {$events} e WHERE e.log_id = l.id AND e.event_type IN ('sent', 'failed'))";
+            $counts = 'SELECT log_id, SUM(n_sent) AS n_sent, SUM(n_failed) AS n_failed, SUM(n_open) AS n_open,'
+                . ' SUM(n_click) AS n_click, SUM(n_delivery) AS n_delivery, SUM(n_bounce) AS n_bounce,'
+                . " MAX(is_tracked) AS is_tracked FROM ({$counts} UNION ALL {$old}) u GROUP BY log_id";
         }
 
         $builder->join(

@@ -40,8 +40,10 @@ $rangeUrl  = static fn (string $f, string $t): string => site_url('reports/email
 $filterUrl = static fn (int $id): string => site_url('reports/email?' . http_build_query(['from' => $from, 'to' => $to, 'campaign_id' => $id]));
 
 $kpis = [
-    ['Sent', number_format($sent), 'Successfully sent', '#16a34a'],
-    ['Queued', number_format((int) ($sum['queued'] ?? 0)), 'Waiting to send', '#f59e0b'],
+    ['Sent', number_format($sent), 'Successfully sent', '#2563eb'],
+    ['Delivered', number_format((int) ($sum['delivered'] ?? 0)), 'Accepted by the mail server', '#15803d'],
+    ['Bounced', number_format((int) ($sum['bounced'] ?? 0)), 'Came back undelivered', '#ea580c'],
+    ['Queued', number_format((int) ($sum['queued'] ?? 0)), 'Waiting to send', '#a16207'],
     ['Failed', number_format($failed), ($sum['fail_rate'] ?? 0) . '% of attempts', '#dc2626'],
     ['Opens', number_format($opened), ($sum['open_rate'] ?? 0) . '% open rate', '#0284c7'],
     ['Clicks', number_format($clicked), ($sum['click_rate'] ?? 0) . '% click rate', '#7c3aed'],
@@ -126,8 +128,11 @@ $funnel = [
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle mb-0 rpt-table" id="rptCampTable" data-dt-report="email-campaigns" data-url="<?= esc(site_url('reports/email/campaigns-data?' . $dtQs), 'attr') ?>">
             <thead>
-                <tr><th>Campaign</th><th class="num">Sent</th><th class="num">Queued</th><th class="num">Failed</th><th class="num">Opens</th><th class="num">Clicks</th><th class="num">Open rate</th><th></th></tr>
+                <tr><th>Campaign</th><th>Date</th><th class="num">Contact</th><th class="num ec-sent">Sent</th><th class="num ec-delivered">Delivered</th><th class="num ec-skipped">Skipped</th><th class="num ec-bounced">Bounced</th><th class="num ec-queued">Queued</th><th class="num ec-failed">Failed</th><th class="num ec-opens">Opens</th><th class="num ec-clicks">Clicks</th><th class="num">Open rate</th><th></th></tr>
             </thead>
+            <tfoot>
+                <tr class="fw-bold"><td>Total</td><td></td><td class="num" data-total="contact_count">0</td><td class="num"><span class="ec-pill ec-sent" data-total="sent_count">0</span></td><td class="num"><span class="ec-pill ec-delivered" data-total="delivered_count">0</span></td><td class="num"><span class="ec-pill ec-skipped" data-total="skipped_count">0</span></td><td class="num"><span class="ec-pill ec-bounced" data-total="bounced_count">0</span></td><td class="num"><span class="ec-pill ec-queued" data-total="queued_count">0</span></td><td class="num"><span class="ec-pill ec-failed" data-total="failed_count">0</span></td><td class="num"><span class="ec-pill ec-opens" data-total="opened_count">0</span></td><td class="num"><span class="ec-pill ec-clicks" data-total="clicked_count">0</span></td><td class="num" data-total="open_rate">0%</td><td></td></tr>
+            </tfoot>
         </table>
     </div>
 </div>
