@@ -1,13 +1,39 @@
 <?= $this->extend('layouts/main') ?>
 
 <?= $this->section('header_actions') ?>
-<div class="d-flex align-items-center gap-2">
-    <a href="<?= site_url('campaigns?channel=email') ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
+<?php
+$campId   = (int) ($campaign['id'] ?? 0);
+$status   = (string) ($campaign['status'] ?? 'draft');
+// Both report screens open on this campaign, from the day it was made until today.
+$reportQs = http_build_query([
+    'from'        => format_app_datetime($campaign['created_at'] ?? null, 'Y-m-d', ''),
+    'to'          => app_today_ymd(),
+    'campaign_id' => $campId,
+]);
+?>
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <a href="<?= site_url('campaigns?channel=email') ?>" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-arrow-left me-1"></i> Back to Campaigns
     </a>
-    <a href="<?= site_url('email-manager?tab=campaigns') ?>" class="btn btn-outline-secondary btn-sm shadow-sm">
+    <a href="<?= site_url('email-manager?tab=campaigns') ?>" class="btn btn-outline-secondary btn-sm">
         <i class="fas fa-sliders-h me-1"></i> Email Manager
     </a>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRefreshEmailCampaign">
+        <i class="fas fa-sync-alt me-1" id="emailRefreshIcon"></i> Refresh
+    </button>
+    <?php if (can('reports.view')): ?>
+        <a href="<?= esc(site_url('analytics?tab=email&' . $reportQs), 'attr') ?>" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-chart-line me-1"></i> Analytics
+        </a>
+        <a href="<?= esc(site_url('reports/email?' . $reportQs), 'attr') ?>" class="btn btn-outline-secondary btn-sm">
+            <i class="fas fa-file-alt me-1"></i> Report
+        </a>
+    <?php endif; ?>
+    <?php if ($canSend && in_array($status, ['draft', 'failed'], true)): ?>
+        <button type="button" class="btn btn-wa btn-sm js-send-camp-btn" data-id="<?= $campId ?>">
+            <i class="fas fa-paper-plane me-1"></i> Broadcast Now
+        </button>
+    <?php endif; ?>
 </div>
 <?= $this->endSection() ?>
 
@@ -27,115 +53,59 @@ $isActive = in_array($status, ['queued', 'sending', 'running'], true);
 ?>
 
 <style>.email-campaign-details .dataTables_filter { display: none; }</style>
-<div class="email-campaign-details page-stack pb-4">
-    <!-- Top Header & Status Banner -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden" style="border: 1px solid #e2e8f0 !important;">
-        <div class="p-4 bg-white">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-3 d-flex align-items-center justify-content-center text-white shadow-sm flex-shrink-0"
-                         style="width: 48px; height: 48px; background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);">
-                        <i class="fas fa-envelope-open-text fs-5"></i>
-                    </div>
-                    <div>
-                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                            <h3 class="mb-0 fw-bold text-dark" style="font-size: 1.35rem; letter-spacing: -0.3px;">
-                                <?= esc($name) ?>
-                            </h3>
-                            <span class="badge text-bg-light border px-2 py-1">
-                                <i class="fas fa-at text-muted me-1"></i> Email Campaign
-                            </span>
-                            <span id="emailStatusBadge"><?= view('partials/status_badge', ['status' => $status]) ?></span>
-                            <span id="emailSendingBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1<?= $isActive ? '' : ' d-none' ?>">
-                                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.65rem; height: 0.65rem;"></span> Sending
-                            </span>
-                        </div>
-                        <p class="text-muted small mb-0">
-                            Subject: <span class="fw-semibold text-dark"><?= esc($subject) ?></span> · Created on <?= esc($createdAt) ?>
-                        </p>
-                    </div>
-                </div>
-
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnRefreshEmailCampaign">
-                        <i class="fas fa-sync-alt me-1" id="emailRefreshIcon"></i> Refresh
-                    </button>
-                    <?php if ($canSend && in_array($status, ['draft', 'failed'], true)): ?>
-                        <button type="button" class="btn btn-wa btn-sm shadow-sm js-send-camp-btn" data-id="<?= $id ?>">
-                            <i class="fas fa-paper-plane me-1"></i> Broadcast Now
-                        </button>
-                    <?php endif; ?>
-                </div>
-            </div>
+<div class="email-campaign-details page-list">
+    <!-- Status line: the campaign name is already the page title -->
+    <div class="rpt-panel mb-3" style="height: auto;">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span id="emailStatusBadge"><?= view('partials/status_badge', ['status' => $status]) ?></span>
+            <span id="emailSendingBadge" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1<?= $isActive ? '' : ' d-none' ?>">
+                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 0.65rem; height: 0.65rem;"></span> Sending
+            </span>
+            <span class="small text-muted">
+                Subject: <span class="fw-semibold text-dark"><?= esc($subject) ?></span> · Created on <?= esc($createdAt) ?>
+            </span>
         </div>
-
-        <div id="emailLastError" class="px-4 py-2 bg-danger-subtle border-top border-danger-subtle align-items-center gap-2 text-danger small <?= $lastError === '' ? 'd-none' : 'd-flex' ?>">
+        <div id="emailLastError" class="mt-2 px-3 py-2 rounded bg-danger-subtle align-items-center gap-2 text-danger small <?= $lastError === '' ? 'd-none' : 'd-flex' ?>">
             <i class="fas fa-exclamation-triangle flex-shrink-0"></i>
             <div><strong>Delivery Issue:</strong> <span id="emailLastErrorText"><?= esc($lastError) ?></span></div>
         </div>
     </div>
 
-    <!-- 5 Key Metrics Strip -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-4 col-xl">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
-                <div class="d-flex justify-content-between align-items-center text-muted small mb-1">
-                    <span>Recipients</span>
-                    <i class="fas fa-users text-primary opacity-75"></i>
-                </div>
-                <div class="fs-4 fw-bold text-dark" id="metricRecipients"><?= number_format($totalTarget) ?></div>
-                <div class="text-muted" style="font-size: 0.72rem;">Total target audience</div>
-            </div>
+    <div class="rpt-kpis">
+        <div class="rpt-kpi" style="--c:#2563eb">
+            <span>Recipients</span>
+            <strong id="metricRecipients"><?= number_format($totalTarget) ?></strong>
+            <em>Total target audience</em>
         </div>
-
-        <div class="col-6 col-md-4 col-xl">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
-                <div class="d-flex justify-content-between align-items-center text-muted small mb-1">
-                    <span>Sent</span>
-                    <i class="fas fa-check-circle text-success opacity-75"></i>
-                </div>
-                <div class="fs-4 fw-bold text-success" id="metricSent"><?= number_format($sentCount) ?></div>
-                <div class="text-muted" style="font-size: 0.72rem;">
-                    <span id="metricSentRate"><?= $totalTarget > 0 ? round(($sentCount / $totalTarget) * 100, 1) : 0 ?></span>% dispatched
-                </div>
-            </div>
+        <div class="rpt-kpi" style="--c:#16a34a">
+            <span>Sent</span>
+            <strong id="metricSent"><?= number_format($sentCount) ?></strong>
+            <em><b id="metricSentRate"><?= $totalTarget > 0 ? round(($sentCount / $totalTarget) * 100, 1) : 0 ?></b>% dispatched</em>
         </div>
-
-        <div class="col-6 col-md-4 col-xl">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
-                <div class="d-flex justify-content-between align-items-center text-muted small mb-1">
-                    <span>Failed</span>
-                    <i class="fas fa-times-circle text-danger opacity-75"></i>
-                </div>
-                <div class="fs-4 fw-bold <?= $failedCount > 0 ? 'text-danger' : 'text-secondary' ?>" id="metricFailed"><?= number_format($failedCount) ?></div>
-                <div class="text-muted" style="font-size: 0.72rem;">Delivery errors</div>
-            </div>
+        <div class="rpt-kpi" style="--c:#059669">
+            <span>Delivered</span>
+            <strong id="metricDelivered"><?= number_format($deliveredCount) ?></strong>
+            <em>Accepted by the mail server</em>
         </div>
-
-        <div class="col-6 col-md-6 col-xl">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
-                <div class="d-flex justify-content-between align-items-center text-muted small mb-1">
-                    <span>Opened</span>
-                    <i class="fas fa-envelope-open text-info opacity-75"></i>
-                </div>
-                <div class="fs-4 fw-bold text-info" id="metricOpens"><?= number_format($uniqueOpens) ?></div>
-                <div class="text-muted" style="font-size: 0.72rem;">
-                    Open rate: <strong id="metricOpenRate"><?= $openRate ?>%</strong> (<span id="metricTotalOpens"><?= number_format($totalOpens) ?></span> total)
-                </div>
-            </div>
+        <div class="rpt-kpi" style="--c:#ea580c">
+            <span>Bounced</span>
+            <strong id="metricBounced"><?= number_format($bouncedCount) ?></strong>
+            <em>Came back undelivered</em>
         </div>
-
-        <div class="col-12 col-md-6 col-xl">
-            <div class="card border-0 shadow-sm rounded-3 h-100 p-3 bg-white" style="border: 1px solid #e2e8f0 !important;">
-                <div class="d-flex justify-content-between align-items-center text-muted small mb-1">
-                    <span>Clicked</span>
-                    <i class="fas fa-mouse-pointer text-warning opacity-75"></i>
-                </div>
-                <div class="fs-4 fw-bold text-warning" id="metricClicks"><?= number_format($uniqueClicks) ?></div>
-                <div class="text-muted" style="font-size: 0.72rem;">
-                    Click rate: <strong id="metricClickRate"><?= $clickRate ?>%</strong> (<span id="metricTotalClicks"><?= number_format($totalClicks) ?></span> total)
-                </div>
-            </div>
+        <div class="rpt-kpi" style="--c:#dc2626">
+            <span>Failed</span>
+            <strong id="metricFailed" class="<?= $failedCount > 0 ? 'text-danger' : 'text-secondary' ?>"><?= number_format($failedCount) ?></strong>
+            <em>Could not be sent</em>
+        </div>
+        <div class="rpt-kpi" style="--c:#0284c7">
+            <span>Opened</span>
+            <strong id="metricOpens"><?= number_format($uniqueOpens) ?></strong>
+            <em>Open rate <b id="metricOpenRate"><?= $openRate ?>%</b> (<b id="metricTotalOpens"><?= number_format($totalOpens) ?></b> total)</em>
+        </div>
+        <div class="rpt-kpi" style="--c:#7c3aed">
+            <span>Clicked</span>
+            <strong id="metricClicks"><?= number_format($uniqueClicks) ?></strong>
+            <em>Click rate <b id="metricClickRate"><?= $clickRate ?>%</b> (<b id="metricTotalClicks"><?= number_format($totalClicks) ?></b> total)</em>
         </div>
     </div>
 
@@ -239,18 +209,16 @@ $isActive = in_array($status, ['queued', 'sending', 'running'], true);
                 <div class="p-3 bg-light border-bottom small text-muted">
                     <div class="d-flex align-items-center justify-content-between mb-1">
                         <span><strong>From:</strong> System (<?= esc($providerLabel) ?>)</span>
-                        <span class="badge bg-white border text-secondary" style="font-size: 0.68rem;">Verified Sender</span>
                     </div>
                     <div class="mb-1"><strong>Subject:</strong> <span class="text-dark fw-semibold"><?= esc($subject) ?></span></div>
                     <div><strong>Target:</strong> <?= count($recipients) ?> contact(s)</div>
                 </div>
 
                 <!-- Rendered Email Body -->
-                <div class="p-3 bg-white" style="min-height: 380px; max-height: 600px; overflow-y: auto;">
+                <div class="p-3 bg-white">
                     <?php if (trim($htmlContent) !== ''): ?>
-                        <div class="email-preview-render border rounded-3 p-3 bg-white" style="font-family: Arial, sans-serif; font-size: 0.9rem; line-height: 1.6; color: #1e293b;">
-                            <?= $htmlContent /* Render HTML email template */ ?>
-                        </div>
+                        <!-- Sandboxed frame: the email's own CSS and scripts cannot touch this page -->
+                        <iframe class="border rounded-3 w-100 bg-white" style="height: 540px;" sandbox title="Email preview" srcdoc="<?= htmlspecialchars($htmlContent, ENT_QUOTES, 'UTF-8') ?>"></iframe>
                     <?php else: ?>
                         <div class="text-center py-5 text-muted">
                             <i class="fas fa-file-alt opacity-25 fs-1 d-block mb-2"></i>
@@ -290,6 +258,8 @@ $(function () {
         $('#metricSentRate').text(data.sent_rate || 0);
         var failed = Number(data.failed_count || 0);
         $('#metricFailed').text(countLabel(failed)).toggleClass('text-danger', failed > 0).toggleClass('text-secondary', failed <= 0);
+        $('#metricDelivered').text(countLabel(data.delivered_count));
+        $('#metricBounced').text(countLabel(data.bounced_count));
         $('#metricOpens').text(countLabel(data.unique_opens));
         $('#metricOpenRate').text((data.open_rate || 0) + '%');
         $('#metricTotalOpens').text(countLabel(data.total_opens));

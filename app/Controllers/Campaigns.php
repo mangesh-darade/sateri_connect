@@ -219,7 +219,9 @@ class Campaigns extends BaseController
         $agg = db_connect()->table('email_logs')
             ->select('SUM(open_count) AS opens, SUM(click_count) AS clicks, '
                 . \App\Models\EmailLogModel::SUM_OPENED . ' AS u_opens, '
-                . \App\Models\EmailLogModel::SUM_CLICKED . ' AS u_clicks', false)
+                . \App\Models\EmailLogModel::SUM_CLICKED . ' AS u_clicks, '
+                . \App\Models\EmailLogModel::SUM_DELIVERED . ' AS delivered, '
+                . \App\Models\EmailLogModel::SUM_BOUNCED . ' AS bounced', false)
             ->where('html_campaign_id', $id);
         model(\App\Models\EmailLogModel::class)->joinRecipientCounts($agg);
         $agg = $agg->get()->getRowArray() ?: [];
@@ -261,6 +263,8 @@ class Campaigns extends BaseController
             'totalTarget'    => $totalTarget,
             'sentCount'      => $sentCount,
             'failedCount'    => $failedCount,
+            'deliveredCount' => (int) ($agg['delivered'] ?? 0),
+            'bouncedCount'   => (int) ($agg['bounced'] ?? 0),
             'totalOpens'     => $totalOpens,
             'uniqueOpens'    => $uniqueOpens,
             'openRate'       => $openRate,
@@ -325,6 +329,8 @@ class Campaigns extends BaseController
             'sent_count'    => $sent,
             'sent_rate'     => $target > 0 ? round(($sent / $target) * 100, 1) : 0,
             'failed_count'  => (int) $detail['failedCount'],
+            'delivered_count' => (int) $detail['deliveredCount'],
+            'bounced_count'   => (int) $detail['bouncedCount'],
             'unique_opens'  => (int) $detail['uniqueOpens'],
             'total_opens'   => (int) $detail['totalOpens'],
             'open_rate'     => $detail['openRate'],
@@ -1604,6 +1610,8 @@ class Campaigns extends BaseController
                     $status = 'bounced';
                 } elseif (isset($mine['failed'])) {
                     $status = 'failed';
+                } elseif (isset($mine['delivery'])) {
+                    $status = 'delivered';
                 } elseif (isset($mine['sent'])) {
                     $status = 'sent';
                 } elseif ($campStatus === 'sent') {
@@ -1637,23 +1645,7 @@ class Campaigns extends BaseController
      */
     protected function resolveEmailRecipients(array $campaign): array
     {
-        $recipients = is_array($campaign['recipients'] ?? null) ? $campaign['recipients'] : [];
-        if ($recipients === [] && ! empty($campaign['label_name'])) {
-            $tag = model(TagModel::class)->where('name', $campaign['label_name'])->first();
-            if (! $tag && ctype_digit((string) $campaign['label_name'])) {
-                $tag = model(TagModel::class)->find((int) $campaign['label_name']);
-            }
-            if ($tag) {
-                foreach (model(TagModel::class)->getContacts((int) $tag['id']) as $con) {
-                    $em = strtolower(trim((string) ($con['email'] ?? '')));
-                    if ($em !== '' && filter_var($em, FILTER_VALIDATE_EMAIL)) {
-                        $recipients[] = $em;
-                    }
-                }
-            }
-        }
-
-        return array_values(array_unique(array_map(static fn ($e): string => strtolower(trim((string) $e)), $recipients)));
+        return (new \App\Libraries\ReportService())->emailContactList($campaign);
     }
 
     /**
