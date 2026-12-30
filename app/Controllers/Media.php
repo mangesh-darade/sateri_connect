@@ -197,7 +197,15 @@ class Media extends BaseController
             ->setHeader('X-Content-Type-Options', 'nosniff');
 
         if (! $inlineSafe) {
-            $response->setHeader('Content-Disposition', 'attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) . '"');
+            // ?name= gives the original file name (email attachments); the stored extension is kept.
+            $downloadName = $filename;
+            $asked = trim((string) ($this->request->getGet('name') ?? ''));
+            if ($asked !== '') {
+                $base = pathinfo($asked, PATHINFO_FILENAME);
+                $ext  = pathinfo($filename, PATHINFO_EXTENSION);
+                $downloadName = mb_substr($base, 0, 100) . ($ext !== '' ? '.' . $ext : '');
+            }
+            $response->setHeader('Content-Disposition', 'attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', $downloadName) . '"');
         }
 
         return $response->setBody(file_get_contents($path) ?: '');

@@ -90,5 +90,24 @@ check('no campaign id on plain reply address', \App\Libraries\SesInboundService:
 $single = "Content-Type: text/plain; charset=ISO-8859-1\r\nContent-Transfer-Encoding: base64\r\n\r\n" . base64_encode("Caf\xE9 ok") . "\r\n";
 check('latin-1 single part converted', $service->parse($single)['text'] === 'Café ok', $service->parse($single)['text']);
 
+use App\Libraries\EmailInboundService as Inbound;
+
+check('excel file allowed', Inbound::fileProblem('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 5000) === null);
+check('word file allowed', Inbound::fileProblem('application/vnd.openxmlformats-officedocument.wordprocessingml.document', 5000) === null);
+check('pdf allowed', Inbound::fileProblem('application/pdf', 5000) === null);
+check('zip allowed', Inbound::fileProblem('application/zip', 5000) === null);
+check('program file refused', Inbound::fileProblem('application/x-msdownload', 100) !== null);
+check('unknown binary refused', Inbound::fileProblem('application/octet-stream', 100) !== null);
+check('file over 10 MB refused', Inbound::fileProblem('application/pdf', 11 * 1024 * 1024) !== null);
+
+$driver = new class () extends \App\Libraries\Email\SesEmailDriver {
+    public function name(string $n): string { return $this->mimeFileName($n); }
+    public function thread(array $o): array { return $this->threadHeaders($o); }
+};
+check('file name loses line breaks and quotes', $driver->name("bad\r\nX-Evil: 1\".pdf") === 'badX-Evil: 1.pdf', $driver->name("bad\r\nX-Evil: 1\".pdf"));
+check('non-English file name encoded', str_starts_with($driver->name('बिल.pdf'), '=?UTF-8?B?'));
+check('thread headers kept', $driver->thread(['headers' => ['In-Reply-To' => '<a@b>']]) === ['In-Reply-To' => '<a@b>']);
+check('thread header with line break dropped', $driver->thread(['headers' => ['References' => "<a@b>\r\nBcc: x@y"]]) === []);
+
 echo "\n{$pass} passed, {$fail} failed\n";
 exit($fail > 0 ? 1 : 0);

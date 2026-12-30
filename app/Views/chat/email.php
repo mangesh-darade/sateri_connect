@@ -81,6 +81,7 @@ foreach ($agents ?? [] as $agent) {
                         <?php endforeach; ?>
                     </select>
                     <?php endif; ?>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="emMarkUnread"><i class="fas fa-envelope me-1"></i>Mark as unread</button>
                     <?php if ($canClose): ?>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-em-status="pending"><i class="fas fa-clock me-1"></i>Pending</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-em-status="open"><i class="fas fa-envelope-open me-1"></i>Reopen</button>
@@ -102,13 +103,14 @@ foreach ($agents ?? [] as $agent) {
                     <div class="text-truncate"><span class="text-muted">Subject:</span> <span id="emReSubject"></span></div>
                 </div>
                 <label class="visually-hidden" for="emBody">Message</label>
+                <div class="em-pick-files" id="emPicked"></div>
                 <textarea class="form-control" id="emBody" rows="4" maxlength="20000" placeholder="Write your reply…"></textarea>
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
                     <div class="d-flex align-items-center gap-2 min-w-0" id="emAttachWrap">
-                        <label class="btn btn-sm btn-outline-secondary mb-0" for="emFile"><i class="fas fa-paperclip me-1"></i>Attach</label>
-                        <input type="file" id="emFile" class="d-none">
-                        <span class="small text-muted text-truncate" id="emFileName"></span>
-                        <button type="button" class="btn btn-sm btn-link text-danger p-0 d-none" id="emFileClear" title="Remove file"><i class="fas fa-times"></i></button>
+                        <label class="btn btn-sm btn-outline-secondary mb-0" for="emFile" title="Up to 5 files, 10 MB in total"><i class="fas fa-paperclip me-1"></i>Attach</label>
+                        <input type="file" id="emFile" class="d-none" multiple
+                               accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.rtf,.txt,.csv,.zip,.mp3,.ogg,.aac,.m4a,.mp4,.3gp">
+                        <span class="small text-muted">Up to 5 files, 10 MB</span>
                     </div>
                     <button type="submit" class="btn btn-sm btn-wa ms-auto" id="emSend"><i class="fas fa-paper-plane me-1"></i>Send</button>
                 </div>

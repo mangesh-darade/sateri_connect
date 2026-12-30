@@ -21,6 +21,26 @@ class EmailInboundService
     protected const MAX_TEXT = 20000;
     protected const MAX_DEPTH = 6;
 
+    /** Files an agent may attach to one reply, and their total size. */
+    public const MAX_REPLY_FILES = 5;
+    public const MAX_REPLY_BYTES = 10 * 1024 * 1024;
+
+    /** Office and archive files that email allows on top of the chat media list. */
+    public const EXTRA_FILE_MIMES = [
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'application/vnd.ms-powerpoint',
+        'application/vnd.ms-office',
+        'application/vnd.oasis.opendocument.text',
+        'application/vnd.oasis.opendocument.spreadsheet',
+        'application/rtf',
+        'text/rtf',
+        'application/zip',
+        'image/heic',
+        'audio/x-m4a',
+    ];
+
     /**
      * @param array<string, mixed> $event decoded SES notification (notificationType Received)
      *
@@ -128,6 +148,7 @@ class EmailInboundService
                     'subject'           => mb_substr($subject, 0, 500),
                     'from'              => $fromEmail,
                     'to'                => $recipient,
+                    'cc'                => mb_substr(trim((string) ($parsed['headers']['cc'] ?? '')), 0, 500),
                     'message_id'        => $messageIdHeader,
                     'references'        => mb_substr(trim((string) ($parsed['headers']['references'] ?? '')), 0, 900),
                     'email_campaign_id' => SesInboundService::campaignIdFromAddress($recipient),
@@ -217,18 +238,23 @@ class EmailInboundService
      * Inbox reply to an email contact: "Re: <last subject>", threaded with In-Reply-To / References.
      *
      * @param array<string, mixed>                          $contact
-     * @param array{path: string, name: string, mime: string}|null $attachment
+     * @param list<array{path: string, name: string, mime: string, url?: string, size?: int}> $attachments
      *
      * @return array{ok: bool, status: int, message: string, data?: array<string, mixed>}
      */
-    public function reply(array $contact, string $text, ?array $attachment, ?int $userId): array
+    public function reply(array $contact, string $text, array $attachments, ?int $userId): array
     {
         $to = strtolower(trim((string) ($contact['email'] ?? $contact['external_id'] ?? '')));
         if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
             return ['ok' => false, 'status' => 422, 'message' => 'This contact has no valid email address.'];
         }
-        if (trim($text) === '' && $attachment === null) {
+        if (trim($text) === '') {
             return ['ok' => false, 'status' => 422, 'message' => 'Type a message.'];
+        }
+        // SendGrid and the external provider here send no files: refuse instead of dropping them.
+        $provider = service('settingsService')->getEmailProvider();
+        if ($attachments !== [] && ! in_array($provider, [\App\Libraries\SettingsService::EMAIL_PROVIDER_SES, \App\Libraries\SettingsService::EMAIL_PROVIDER_SMTP], true)) {
+            return ['ok' => false, 'status' => 422, 'message' => 'Attachments need Amazon SES or SMTP as the email provider. Send the reply without files.'];
         }
 
         // They wrote to us, so an unsubscribe does not stop a direct answer; a bounce or spam report does.
@@ -264,12 +290,21 @@ class EmailInboundService
             $options['headers']['In-Reply-To'] = $parentId;
             $options['headers']['References']  = trim((string) ($payload['references'] ?? '') . ' ' . $parentId);
         }
-        if ($attachment !== null) {
-            $options['attachments'] = [$attachment];
+        if ($attachments !== []) {
+            $options['attachments'] = $attachments;
         }
 
         $html = '<div style="font-family: Arial, sans-serif; font-size: 14px;">'
             . nl2br(htmlspecialchars($text, ENT_QUOTES, 'UTF-8'), false) . '</div>';
+        // Quote the customer's last email under the answer, like a mail client does.
+        $quoted = trim((string) ($last['content'] ?? ''));
+        if ($quoted !== '' && $quoted !== '(no text)') {
+            $who = trim((string) ($contact['name'] ?? '')) ?: $to;
+            $when = date('D, j M Y \a\t H:i', strtotime((string) ($last['created_at'] ?? 'now')) ?: time());
+            $html .= '<br><div style="font-family: Arial, sans-serif; font-size: 13px; color: #555;">On ' . htmlspecialchars($when . ', ' . $who, ENT_QUOTES, 'UTF-8') . ' wrote:</div>'
+                . '<blockquote style="margin: 4px 0 0 4px; padding-left: 10px; border-left: 2px solid #ccc; color: #555; font-family: Arial, sans-serif; font-size: 13px;">'
+                . nl2br(htmlspecialchars(mb_substr($quoted, 0, 5000), ENT_QUOTES, 'UTF-8'), false) . '</blockquote>';
+        }
 
         try {
             $result = service('emailProvider')->sendHtml($to, $subject, $html, $options);
@@ -304,7 +339,17 @@ class EmailInboundService
             'ok'      => true,
             'status'  => 200,
             'message' => 'Email sent.',
-            'data'    => ['subject' => $subject, 'to' => $to, 'provider' => (string) ($result['provider'] ?? '')],
+            'data'    => [
+                'subject'     => $subject,
+                'to'          => $to,
+                'provider'    => (string) ($result['provider'] ?? ''),
+                'attachments' => array_map(static fn (array $file): array => [
+                    'name' => (string) $file['name'],
+                    'url'  => (string) ($file['url'] ?? ''),
+                    'mime' => (string) $file['mime'],
+                    'size' => (int) ($file['size'] ?? 0),
+                ], $attachments),
+            ],
         ];
     }
 
@@ -515,7 +560,24 @@ class EmailInboundService
     }
 
     /**
-     * Saves allowed attachments (types and size of MediaPolicy, type checked from the content).
+     * Error text when an email file is not allowed, null when it is fine:
+     * the chat media types plus office and zip files, up to 10 MB.
+     */
+    public static function fileProblem(string $mime, int $sizeBytes): ?string
+    {
+        $mime = strtolower(trim(explode(';', $mime)[0]));
+        if ($sizeBytes > self::MAX_REPLY_BYTES) {
+            return 'File exceeds ' . (int) (self::MAX_REPLY_BYTES / 1048576) . 'MB limit.';
+        }
+        if (in_array($mime, self::EXTRA_FILE_MIMES, true)) {
+            return null;
+        }
+
+        return MediaPolicy::check($mime, $sizeBytes);
+    }
+
+    /**
+     * Saves allowed attachments (types of fileProblem, type checked from the content).
      *
      * @param list<array{name: string, data: string}> $files
      *
@@ -530,9 +592,14 @@ class EmailInboundService
             if ($data === '') {
                 continue;
             }
-            $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($data) ?: 'application/octet-stream');
-            if (MediaPolicy::check($mime, strlen($data)) !== null) {
-                $saved[] = ['name' => mb_substr($file['name'], 0, 150), 'url' => '', 'mime' => $mime];
+            if (class_exists(\finfo::class)) {
+                $mime = (string) ((new \finfo(FILEINFO_MIME_TYPE))->buffer($data) ?: 'application/octet-stream');
+            } else {
+                // PHP without the fileinfo extension: go by the file extension.
+                $mime = (string) (\Config\Mimes::guessTypeFromExtension((string) pathinfo($file['name'], PATHINFO_EXTENSION)) ?: 'application/octet-stream');
+            }
+            if (self::fileProblem($mime, strlen($data)) !== null) {
+                $saved[] = ['name' => mb_substr($file['name'], 0, 150), 'url' => '', 'mime' => $mime, 'size' => strlen($data)];
 
                 continue; // listed by name only
             }
@@ -545,7 +612,7 @@ class EmailInboundService
             if (file_put_contents($dir . $name, $data) === false) {
                 continue;
             }
-            $saved[] = ['name' => mb_substr($file['name'], 0, 150), 'url' => site_url('media/serve/' . $name), 'mime' => $mime];
+            $saved[] = ['name' => mb_substr($file['name'], 0, 150), 'url' => site_url('media/serve/' . $name), 'mime' => $mime, 'size' => strlen($data)];
         }
 
         return $saved;

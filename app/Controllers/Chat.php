@@ -556,27 +556,60 @@ class Chat extends BaseController
             $externalId   = null;
 
             if ($channel === 'email') {
-                $attachment = null;
-                $file       = $this->request->getFile('file') ?? $this->request->getFile('media');
-                if ($file !== null && $file->isValid()) {
-                    $mime    = $file->getMimeType() ?: 'application/octet-stream';
-                    $problem = \App\Libraries\MediaPolicy::check($mime, (int) $file->getSize());
+                // Up to 5 files ('files[]', or one 'file' / 'media'), checked by type and total size.
+                $files = $this->request->getFileMultiple('files') ?? [];
+                $single = $this->request->getFile('file') ?? $this->request->getFile('media');
+                if ($single !== null) {
+                    $files[] = $single;
+                }
+                $files = array_values(array_filter($files, static fn ($f) => $f !== null && $f->isValid()));
+                if (count($files) > \App\Libraries\EmailInboundService::MAX_REPLY_FILES) {
+                    return $this->jsonResponse(false, null, 'Attach at most ' . \App\Libraries\EmailInboundService::MAX_REPLY_FILES . ' files.', [], 422);
+                }
+                $totalSize = 0;
+                foreach ($files as $file) {
+                    $totalSize += (int) $file->getSize();
+                    $problem = \App\Libraries\EmailInboundService::fileProblem($file->getMimeType() ?: 'application/octet-stream', (int) $file->getSize());
                     if ($problem !== null) {
-                        return $this->jsonResponse(false, null, $problem, [], 422);
+                        return $this->jsonResponse(false, null, $file->getClientName() . ': ' . $problem, [], 422);
                     }
-                    $dir = WRITEPATH . 'uploads/media/';
-                    if (! is_dir($dir)) {
-                        mkdir($dir, 0755, true);
-                    }
-                    $name = $file->getRandomName();
-                    $file->move($dir, $name);
-                    $attachment  = ['path' => $dir . $name, 'name' => $file->getClientName(), 'mime' => $mime];
-                    $mediaUrl    = site_url('media/serve/' . $name);
-                    $messageType = \App\Libraries\MediaPolicy::typeOf($mime);
+                }
+                if ($totalSize > \App\Libraries\EmailInboundService::MAX_REPLY_BYTES) {
+                    return $this->jsonResponse(false, null, 'Attachments together exceed 10MB.', [], 422);
                 }
 
-                $sent = (new \App\Libraries\EmailInboundService())->reply($contact, $content, $attachment, (int) ($this->currentUser['id'] ?? 0) ?: null);
+                $dir = WRITEPATH . 'uploads/media/';
+                if ($files !== [] && ! is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $attachments = [];
+                foreach ($files as $file) {
+                    $mime = $file->getMimeType() ?: 'application/octet-stream';
+                    $size = (int) $file->getSize();
+                    $name = $file->getRandomName();
+                    $file->move($dir, $name);
+                    $attachments[] = [
+                        'path' => $dir . $name,
+                        'name' => mb_substr($file->getClientName(), 0, 150),
+                        'mime' => $mime,
+                        'url'  => site_url('media/serve/' . $name),
+                        'size' => $size,
+                    ];
+                }
+                if ($attachments !== []) {
+                    $mediaUrl    = $attachments[0]['url'];
+                    $messageType = \App\Libraries\MediaPolicy::typeOf($attachments[0]['mime']);
+                }
+
+                $sent = (new \App\Libraries\EmailInboundService())->reply($contact, $content, $attachments, (int) ($this->currentUser['id'] ?? 0) ?: null);
                 if (! $sent['ok']) {
+                    // Nothing was sent: remove the files saved for it.
+                    foreach ($attachments as $file) {
+                        if (is_file($file['path'])) {
+                            @unlink($file['path']);
+                        }
+                    }
+
                     return $this->jsonResponse(false, null, $sent['message'], [], $sent['status']);
                 }
                 $result = $sent['data'] ?? [];
@@ -1040,6 +1073,40 @@ class Chat extends BaseController
             'notifications_cleared'   => $notifCleared,
             'unread_notifications'    => $unreadNotifs,
         ], 'Marked as read.');
+    }
+
+    /**
+     * Email Inbox "Mark as unread": the chat shows as unread again.
+     * POST chat/mark-unread
+     */
+    public function markUnread(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('chat.view')) {
+            return $denied;
+        }
+
+        $contactId = (int) ($this->requestInput()['contact_id'] ?? 0);
+        $contact   = $contactId > 0 ? model(ContactModel::class)->find($contactId) : null;
+        if ($contact === null) {
+            return $this->jsonResponse(false, null, 'Contact not found.', [], 404);
+        }
+
+        $conversation = model(ConversationModel::class)->findByContact($contactId, (string) ($contact['channel'] ?? 'whatsapp'));
+        if ($conversation !== null) {
+            model(ConversationModel::class)->update((int) $conversation['id'], ['unread_count' => max(1, (int) ($conversation['unread_count'] ?? 0))]);
+        }
+        $lastInbound = model(MessageModel::class)
+            ->where('contact_id', $contactId)
+            ->where('direction', 'inbound')
+            ->orderBy('id', 'DESC')
+            ->first();
+        if ($lastInbound !== null) {
+            model(MessageModel::class)->update((int) $lastInbound['id'], ['is_read' => 0]);
+        }
+
+        log_activity('mark_unread', 'chat', 'Conversation marked as unread', ['contact_id' => $contactId]);
+
+        return $this->jsonResponse(true, ['contact_id' => $contactId], 'Marked as unread.');
     }
 
     public function addNote(): ResponseInterface

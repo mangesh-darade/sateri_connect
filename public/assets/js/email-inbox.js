@@ -31,8 +31,11 @@
     contact: null,
     lastSeen: '',
     mode: 'reply',
-    sending: false
+    sending: false,
+    files: []
   };
+  var MAX_FILES = 5;
+  var MAX_BYTES = 10 * 1024 * 1024;
 
   function url(path) {
     return base + '/' + path.replace(/^\//, '');
@@ -150,6 +153,7 @@
   // ---------- Thread ----------
 
   function openThread(contactId) {
+    if (contactId !== state.contactId) clearFile();
     state.contactId = contactId;
     $('#emList .em-row').removeClass('is-active').filter('[data-contact-id="' + contactId + '"]').addClass('is-active').removeClass('is-unread').find('.em-dot').remove();
     $root.addClass('is-reading');
@@ -244,15 +248,17 @@
     var who = outbound ? 'You' : (name || email);
     var whoMail = outbound ? '' : (p.from || email);
     var to = outbound ? (p.to || email) : (p.to || '');
+    var cc = outbound ? '' : String(p.cc || '');
     var body = String(m.content || '');
     var full = String(p.full_text || '');
 
     var files = '';
-    (Array.isArray(p.attachments) ? p.attachments : []).forEach(function (f) {
-      files += fileChip(f.url, f.name);
+    var list = Array.isArray(p.attachments) ? p.attachments : [];
+    list.forEach(function (f) {
+      files += fileChip(f);
     });
-    if (outbound && m.media_url) {
-      files += fileChip(m.media_url, 'Attachment');
+    if (!list.length && outbound && m.media_url) {
+      files += fileChip({ url: m.media_url, name: 'Attachment', mime: '' });
     }
 
     var failed = m.status === 'failed';
@@ -262,10 +268,11 @@
         '<span class="em-msg-from min-w-0">' +
           '<span class="fw-semibold">' + esc(who) + '</span>' +
           (whoMail ? ' <span class="text-muted small">&lt;' + esc(whoMail) + '&gt;</span>' : '') +
-          '<span class="em-msg-to small text-muted">' + (to ? 'to ' + esc(to) : '') + '</span>' +
+          '<span class="em-msg-to small text-muted">' + (to ? 'to ' + esc(to) : '') + (cc ? ' · cc ' + esc(cc) : '') + '</span>' +
           '<span class="em-msg-snip small text-muted">' + esc(body.replace(/\s+/g, ' ').substr(0, 140)) + '</span>' +
         '</span>' +
         '<span class="em-msg-date small text-muted">' + esc(APP.formatDateTime(m.created_at)) +
+          (list.length ? ' <i class="fas fa-paperclip ms-1" title="' + list.length + ' attachment(s)"></i>' : '') +
           (failed ? ' <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Failed</span>' : '') +
         '</span>' +
       '</div>' +
@@ -277,13 +284,43 @@
     '</article>';
   }
 
-  function fileChip(link, name) {
-    name = name || 'Attachment';
+  function fileIcon(mime, name) {
+    mime = String(mime || '').toLowerCase();
+    var ext = String(name || '').split('.').pop().toLowerCase();
+    if (mime.indexOf('image/') === 0) return 'fa-file-image text-info';
+    if (mime === 'application/pdf' || ext === 'pdf') return 'fa-file-pdf text-danger';
+    if (/word|opendocument\.text|rtf/.test(mime) || /^(doc|docx|odt|rtf)$/.test(ext)) return 'fa-file-word text-primary';
+    if (/excel|spreadsheet|csv/.test(mime) || /^(xls|xlsx|ods|csv)$/.test(ext)) return 'fa-file-excel text-success';
+    if (/powerpoint|presentation/.test(mime) || /^(ppt|pptx)$/.test(ext)) return 'fa-file-powerpoint text-warning';
+    if (mime.indexOf('audio/') === 0) return 'fa-file-audio';
+    if (mime.indexOf('video/') === 0) return 'fa-file-video';
+    if (mime === 'application/zip' || ext === 'zip') return 'fa-file-archive';
+    if (mime.indexOf('text/') === 0) return 'fa-file-alt';
+    return 'fa-file';
+  }
+
+  function sizeText(bytes) {
+    bytes = parseInt(bytes, 10) || 0;
+    if (!bytes) return '';
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return Math.round(bytes / 1024) + ' KB';
+    return (bytes / 1048576).toFixed(1) + ' MB';
+  }
+
+  function fileChip(f) {
+    var link = String(f.url || '');
+    var name = f.name || 'Attachment';
+    var size = sizeText(f.size);
+    var label = '<i class="fas ' + fileIcon(f.mime, name) + ' me-1"></i><span class="em-file-name">' + esc(name) + '</span>' +
+      (size ? '<span class="em-file-size">' + esc(size) + '</span>' : '');
     // Only links to our own media route; anything else is shown as a name.
-    if (isOwnMedia(link)) {
-      return '<a class="em-file" href="' + esc(link) + '" target="_blank" rel="noopener"><i class="fas fa-paperclip me-1"></i>' + esc(name) + '</a>';
+    if (!isOwnMedia(link)) {
+      return '<span class="em-file text-muted" title="Not saved: file type not allowed">' + label + '</span>';
     }
-    return '<span class="em-file text-muted" title="Not saved: file type not allowed"><i class="fas fa-paperclip me-1"></i>' + esc(name) + '</span>';
+    var isImage = String(f.mime || '').toLowerCase().indexOf('image/') === 0 && String(f.mime).toLowerCase() !== 'image/heic';
+    var href = link + (link.indexOf('?') >= 0 ? '&' : '?') + 'name=' + encodeURIComponent(name);
+    return '<a class="em-file' + (isImage ? ' has-thumb' : '') + '" href="' + esc(href) + '" target="_blank" rel="noopener" title="Open ' + esc(name) + '">' +
+      (isImage ? '<img src="' + esc(link) + '" alt="" loading="lazy" class="em-file-thumb">' : '') + label + '</a>';
   }
 
   function noteHtml(n) {
@@ -322,23 +359,50 @@
     $('#emSend').html(mode === 'note' ? '<i class="fas fa-save me-1"></i>Save note' : '<i class="fas fa-paper-plane me-1"></i>Send');
   }
 
+  function renderPicked() {
+    var html = '';
+    state.files.forEach(function (f, i) {
+      html += '<span class="em-file"><i class="fas ' + fileIcon(f.type, f.name) + ' me-1"></i><span class="em-file-name">' + esc(f.name) + '</span>' +
+        '<span class="em-file-size">' + esc(sizeText(f.size)) + '</span>' +
+        '<button type="button" class="btn btn-link btn-sm p-0 ms-2 text-danger em-unpick" data-index="' + i + '" title="Remove file"><i class="fas fa-times"></i></button></span>';
+    });
+    $('#emPicked').html(html);
+  }
+
+  function addFiles(list) {
+    var total = 0;
+    state.files.forEach(function (f) { total += f.size; });
+    for (var i = 0; i < list.length; i++) {
+      if (state.files.length >= MAX_FILES) {
+        APP.toast('Attach at most ' + MAX_FILES + ' files.', 'warning');
+        break;
+      }
+      if (total + list[i].size > MAX_BYTES) {
+        APP.toast(list[i].name + ': attachments together must stay under 10 MB.', 'warning');
+        continue;
+      }
+      total += list[i].size;
+      state.files.push(list[i]);
+    }
+    renderPicked();
+  }
+
   function clearFile() {
+    state.files = [];
     $('#emFile').val('');
-    $('#emFileName').text('');
-    $('#emFileClear').addClass('d-none');
+    renderPicked();
   }
 
   function send() {
     if (state.sending || !state.contactId) return;
     var text = $.trim($('#emBody').val() || '');
-    var fileEl = document.getElementById('emFile');
-    var file = fileEl && fileEl.files && fileEl.files[0] ? fileEl.files[0] : null;
     if (!text) {
       APP.toast(state.mode === 'note' ? 'Type a note.' : 'Type a message.', 'warning');
       return;
     }
 
     var $btn = $('#emSend');
+    var mode = state.mode;
     var request;
     if (state.mode === 'note') {
       request = APP.post(url('chat/note'), { contact_id: state.contactId, note: text });
@@ -347,7 +411,7 @@
       fd.append('contact_id', String(state.contactId));
       fd.append('type', 'text');
       fd.append('content', text);
-      if (file) fd.append('file', file);
+      state.files.forEach(function (f) { fd.append('files[]', f); });
       fd.append(APP.csrfName || 'csrf_test_name', $('meta[name="csrf-token"]').attr('content'));
       request = $.ajax({ url: url('chat/send'), method: 'POST', data: fd, processData: false, contentType: false, dataType: 'json' });
     }
@@ -355,9 +419,9 @@
     state.sending = true;
     $btn.prop('disabled', true);
     request.done(function () {
-      APP.toast(state.mode === 'note' ? 'Note saved' : 'Email sent');
+      APP.toast(mode === 'note' ? 'Note saved' : 'Email sent');
       $('#emBody').val('');
-      clearFile();
+      if (mode !== 'note') clearFile();
       loadThread();
       loadList(false, true);
     }).fail(function (xhr) {
@@ -447,11 +511,39 @@
   });
 
   $('#emFile').on('change', function () {
-    var f = this.files && this.files[0];
-    $('#emFileName').text(f ? f.name : '');
-    $('#emFileClear').toggleClass('d-none', !f);
+    addFiles(this.files || []);
+    this.value = '';
   });
-  $('#emFileClear').on('click', clearFile);
+  $(document).on('click', '#emPicked .em-unpick', function () {
+    state.files.splice(parseInt(this.getAttribute('data-index'), 10) || 0, 1);
+    renderPicked();
+  });
+
+  // Drop files on the reply box.
+  $('#emCompose').on('dragover', function (e) {
+    if (state.mode !== 'reply') return;
+    e.preventDefault();
+    $(this).addClass('is-drop');
+  }).on('dragleave drop', function (e) {
+    $(this).removeClass('is-drop');
+    if (e.type === 'drop' && state.mode === 'reply') {
+      e.preventDefault();
+      var dt = e.originalEvent && e.originalEvent.dataTransfer;
+      if (dt && dt.files) addFiles(dt.files);
+    }
+  });
+
+  $('#emMarkUnread').on('click', function () {
+    if (!state.contactId) return;
+    var contactId = state.contactId;
+    APP.post(url('chat/mark-unread'), { contact_id: contactId }).done(function () {
+      APP.toast('Marked as unread');
+      closeThread();
+      loadList(false, true);
+    }).fail(function (xhr) {
+      APP.toast(errorText(xhr, 'Could not update.'), 'error');
+    });
+  });
 
   $('#emCompose').on('submit', function (e) {
     e.preventDefault();

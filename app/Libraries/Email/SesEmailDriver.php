@@ -289,14 +289,7 @@ class SesEmailDriver extends AbstractEmailDriver
             ];
         }
 
-        $headers = $this->listUnsubscribeHeaders($options, $toEmail);
-        // Inbox replies: keep the answer in the customer's email thread.
-        foreach (['In-Reply-To', 'References'] as $name) {
-            $value = trim((string) ($options['headers'][$name] ?? ''));
-            if ($value !== '' && preg_match('/^[\x21-\x7E ]{1,900}$/', $value) === 1) {
-                $headers[$name] = $value;
-            }
-        }
+        $headers = $this->listUnsubscribeHeaders($options, $toEmail) + $this->threadHeaders($options);
         if ($headers !== []) {
             $payload['Content']['Simple']['Headers'] = array_map(
                 static fn (string $name, string $value) => ['Name' => $name, 'Value' => $value],
@@ -405,7 +398,7 @@ class SesEmailDriver extends AbstractEmailDriver
             $headers[] = 'Reply-To: ' . $replyTo;
         }
 
-        foreach ($this->listUnsubscribeHeaders($options, $toEmail) as $name => $value) {
+        foreach ($this->listUnsubscribeHeaders($options, $toEmail) + $this->threadHeaders($options) as $name => $value) {
             $headers[] = $name . ': ' . $value;
         }
 
@@ -417,7 +410,7 @@ class SesEmailDriver extends AbstractEmailDriver
         $mime .= '--' . $boundaryMixed . "\r\n";
         $mime .= 'Content-Type: multipart/alternative; boundary="' . $boundaryAlt . '"' . "\r\n\r\n";
 
-        $plain = strip_tags($body);
+        $plain = html_entity_decode(strip_tags((string) preg_replace('#<br\s*/?>#i', "\n", $body)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $mime .= '--' . $boundaryAlt . "\r\n";
         $mime .= "Content-Type: text/plain; charset=UTF-8\r\n";
         $mime .= "Content-Transfer-Encoding: base64\r\n\r\n";
@@ -437,13 +430,16 @@ class SesEmailDriver extends AbstractEmailDriver
         foreach ($attachments as $att) {
             $filePath = (string) ($att['path'] ?? '');
             if ($filePath !== '' && file_exists($filePath)) {
-                $fileName = (string) ($att['name'] ?? basename($filePath));
+                $fileName = $this->mimeFileName((string) ($att['name'] ?? basename($filePath)));
                 $fileMime = (string) ($att['mime'] ?? 'application/octet-stream');
+                if (preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $fileMime) !== 1) {
+                    $fileMime = 'application/octet-stream';
+                }
                 $content  = @file_get_contents($filePath);
                 if ($content !== false) {
                     $mime .= '--' . $boundaryMixed . "\r\n";
-                    $mime .= 'Content-Type: ' . $fileMime . '; name="' . addslashes($fileName) . '"' . "\r\n";
-                    $mime .= 'Content-Disposition: attachment; filename="' . addslashes($fileName) . '"' . "\r\n";
+                    $mime .= 'Content-Type: ' . $fileMime . '; name="' . $fileName . '"' . "\r\n";
+                    $mime .= 'Content-Disposition: attachment; filename="' . $fileName . '"' . "\r\n";
                     $mime .= "Content-Transfer-Encoding: base64\r\n\r\n";
                     $mime .= chunk_split(base64_encode($content)) . "\r\n";
                 }
@@ -453,6 +449,39 @@ class SesEmailDriver extends AbstractEmailDriver
         $mime .= '--' . $boundaryMixed . "--\r\n";
 
         return $mime;
+    }
+
+    /**
+     * Inbox replies: In-Reply-To / References keep the answer in the customer's email thread.
+     *
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, string>
+     */
+    protected function threadHeaders(array $options): array
+    {
+        $headers = [];
+        foreach (['In-Reply-To', 'References'] as $name) {
+            $value = trim((string) ($options['headers'][$name] ?? ''));
+            if ($value !== '' && preg_match('/^[\x21-\x7E ]{1,900}$/', $value) === 1) {
+                $headers[$name] = $value;
+            }
+        }
+
+        return $headers;
+    }
+
+    /**
+     * File name safe inside a quoted MIME header: no line breaks or quotes, non-English names encoded.
+     */
+    protected function mimeFileName(string $name): string
+    {
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F"\\\\]+/', '', $name)) ?: 'attachment';
+        if (preg_match('/[^\x20-\x7E]/', $name) === 1) {
+            return '=?UTF-8?B?' . base64_encode($name) . '?=';
+        }
+
+        return $name;
     }
 
     /**

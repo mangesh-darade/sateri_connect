@@ -449,6 +449,7 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('chat/send', 'Chat::send', ['filter' => 'csrf']);
     $routes->post('chat/messages/(:num)/edit', 'Chat::edit/$1', ['filter' => 'csrf']);
     $routes->post('chat/mark-read', 'Chat::markRead', ['filter' => 'csrf']);
+    $routes->post('chat/mark-unread', 'Chat::markUnread', ['filter' => 'csrf']);
     $routes->post('chat/note', 'Chat::addNote', ['filter' => 'csrf']);
     $routes->post('chat/assign', 'Chat::assign', ['filter' => 'csrf']);
     $routes->post('chat/status', 'Chat::setStatus', ['filter' => 'csrf']);

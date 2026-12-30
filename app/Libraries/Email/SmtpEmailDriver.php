@@ -83,6 +83,13 @@ class SmtpEmailDriver extends AbstractEmailDriver
             foreach ($this->listUnsubscribeHeaders($options, $toEmail) as $name => $value) {
                 $email->setHeader($name, $value);
             }
+            // Inbox replies: keep the answer in the customer's email thread.
+            foreach (['In-Reply-To', 'References'] as $name) {
+                $value = trim((string) ($options['headers'][$name] ?? ''));
+                if ($value !== '' && preg_match('/^[\x21-\x7E ]{1,900}$/', $value) === 1) {
+                    $email->setHeader($name, $value);
+                }
+            }
 
             $attachments = (array) ($options['attachments'] ?? []);
             foreach ($attachments as $att) {
