@@ -376,6 +376,9 @@ $routes->group('', ['filter' => 'auth'], static function ($routes) {
     $routes->post('email-manager/ses-senders', 'EmailManager::sesAddSender', ['filter' => 'csrf']);
     $routes->get('email-manager/ses-bounce-tracking', 'EmailManager::sesBounceStatus');
     $routes->post('email-manager/ses-bounce-tracking', 'EmailManager::sesBounceConnect', ['filter' => 'csrf']);
+    $routes->get('email-manager/ses-inbound', 'EmailManager::sesInboundStatus');
+    $routes->post('email-manager/ses-inbound', 'EmailManager::sesInboundConnect', ['filter' => 'csrf']);
+    $routes->post('email-manager/ses-inbound/delete', 'EmailManager::sesInboundDisconnect', ['filter' => 'csrf']);
     $routes->post('email-manager/ses-senders/(:num)/default', 'EmailManager::sesDefaultSender/$1', ['filter' => 'csrf']);
 
     // Emails (single + bulk via active email provider)

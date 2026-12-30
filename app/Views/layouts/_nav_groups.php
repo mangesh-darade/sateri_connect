@@ -30,6 +30,17 @@ if (function_exists('can') && can('chat.view')) {
             'channel' => 'whatsapp',
         ],
     ];
+    // Email (right under WhatsApp) shows when email is on: a provider is set up or replies are received
+    $emailReady = $settingsSvc && ($settingsSvc->isEmailConfigured() || (new \App\Libraries\SesInboundService($settingsSvc))->domain() !== '');
+    if ($emailReady) {
+        $teamChildren[] = [
+            'label' => 'Email',
+            'icon' => 'mail',
+            'url' => site_url('chat?channel=email'),
+            'match' => ['chat'],
+            'channel' => 'email',
+        ];
+    }
     // Messenger and Instagram show only when they are set up
     if ($fbReady) {
         $teamChildren[] = [

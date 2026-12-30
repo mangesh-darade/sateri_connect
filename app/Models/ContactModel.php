@@ -54,7 +54,7 @@ class ContactModel extends Model
 
     protected $validationRules = [
         'name'        => 'permit_empty|max_length[150]',
-        'channel'     => 'permit_empty|in_list[whatsapp,instagram,messenger]',
+        'channel'     => 'permit_empty|in_list[whatsapp,instagram,messenger,email]',
         'external_id' => 'permit_empty|max_length[191]',
         'mobile'      => 'permit_empty|max_length[30]',
         'email'       => 'permit_empty|valid_email|max_length[191]',

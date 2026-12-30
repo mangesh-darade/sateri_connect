@@ -761,7 +761,7 @@ class EmailManager extends BaseController
                 $model->find($id),
                 (string) ($result['message'] ?? ($ok ? 'Campaign sent.' : 'Failed')),
                 [],
-                $ok ? 200 : (! empty($result['paused']) ? 409 : 200)
+                $ok ? 200 : (! empty($result['paused']) || ! empty($result['busy']) ? 409 : 200)
             );
         } catch (\Throwable $e) {
             $model->update($id, ['status' => 'failed', 'last_error' => $e->getMessage()]);
@@ -966,6 +966,44 @@ class EmailManager extends BaseController
         }
 
         return $this->jsonResponse(true, (new \App\Libraries\SesBounceTrackingService())->status());
+    }
+
+    /**
+     * Set up Amazon SES email receiving for a reply sub-domain (replies show in the Inbox).
+     * POST email-manager/ses-inbound
+     */
+    public function sesInboundConnect(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('emails.send')) {
+            return $denied;
+        }
+
+        return $this->sesResult((new \App\Libraries\SesInboundService())->connect($this->requestInput()));
+    }
+
+    /**
+     * GET email-manager/ses-inbound
+     */
+    public function sesInboundStatus(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('emails.view')) {
+            return $denied;
+        }
+
+        return $this->jsonResponse(true, (new \App\Libraries\SesInboundService())->status());
+    }
+
+    /**
+     * Turn off email receiving (deletes this client's SES receipt rule).
+     * POST email-manager/ses-inbound/delete
+     */
+    public function sesInboundDisconnect(): ResponseInterface
+    {
+        if ($denied = $this->requirePermission('emails.delete')) {
+            return $denied;
+        }
+
+        return $this->sesResult((new \App\Libraries\SesInboundService())->disconnect());
     }
 
     /**

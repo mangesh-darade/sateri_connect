@@ -97,6 +97,10 @@ class SesNotificationService
         }
 
         $type       = (string) ($event['notificationType'] ?? $event['eventType'] ?? '');
+        // Email received on the client's reply domain (SES receipt rule with an SNS action).
+        if ($type === 'Received') {
+            return (new EmailInboundService())->receive($event);
+        }
         $tags       = (array) ($event['mail']['tags'] ?? []);
         $logId      = (int) ($tags['log_id'][0] ?? 0);
         $campaignId = (int) ($tags['campaign_id'][0] ?? 0) ?: null;

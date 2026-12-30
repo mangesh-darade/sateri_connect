@@ -244,6 +244,30 @@
         return html + '</div>';
     }
 
+    // Email messages: subject line on top, attachment links below (payload from the inbound email or the sent reply).
+    function emailSubjectHtml(msg) {
+        if ((msg.channel || '') !== 'email') return '';
+        var subject = String(msgPayload(msg).subject || '').trim();
+        return subject ? '<div class="msg-email-subject"><i class="fas fa-envelope me-1"></i>' + escapeHtml(subject) + '</div>' : '';
+    }
+
+    function emailAttachmentsHtml(msg) {
+        if ((msg.channel || '') !== 'email') return '';
+        var files = msgPayload(msg).attachments;
+        if (!Array.isArray(files) || !files.length) return '';
+        var html = '<div class="msg-email-files">';
+        files.forEach(function (f) {
+            var url = String(f.url || '');
+            // Only links to our own media route; anything else is shown as a name.
+            if (url && url.indexOf(window.location.origin + '/') === 0 && url.indexOf('/media/serve/') > 0) {
+                html += '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener"><i class="fas fa-paperclip me-1"></i>' + escapeHtml(f.name || 'Attachment') + '</a>';
+            } else {
+                html += '<span class="text-muted" title="Not saved: file type not allowed"><i class="fas fa-paperclip me-1"></i>' + escapeHtml(f.name || 'Attachment') + '</span>';
+            }
+        });
+        return html + '</div>';
+    }
+
     function renderMessage(msg) {
         var dir = (msg.direction === 'outbound' || msg.direction === 'out') ? 'outbound' : 'inbound';
         var body = msg.body || msg.content || msg.message || '';
@@ -278,13 +302,12 @@
         } else {
             body = escapeHtml(body).replace(/\n/g, '<br>');
         }
-        body = referralCardHtml(msg) + body + interactiveOptionsHtml(msg);
+        body = emailSubjectHtml(msg) + referralCardHtml(msg) + body + emailAttachmentsHtml(msg) + interactiveOptionsHtml(msg);
         var plain = String(msg.content || msg.body || msg.message || '');
         var type = (msg.message_type || msg.type || 'text').toLowerCase();
         var waId = String(msg.wa_message_id || msg.wamid || msg.external_message_id || '');
         var canRevise = dir === 'outbound'
-            && (msg.channel || 'whatsapp') !== 'instagram'
-            && (msg.channel || 'whatsapp') !== 'messenger'
+            && (msg.channel || 'whatsapp') === 'whatsapp'
             && (type === 'text' || type === '')
             && !msg.media_url
             && plain.trim() !== '';
@@ -378,6 +401,9 @@
         }
         if (channel === 'messenger') {
             return '<span class="chat-channel-badge chat-channel-fb" title="Messenger"><i class="fab fa-facebook-messenger"></i></span>';
+        }
+        if (channel === 'email') {
+            return '<span class="chat-channel-badge chat-channel-email" title="Email"><i class="fas fa-envelope"></i></span>';
         }
         return '<span class="chat-channel-badge chat-channel-wa" title="WhatsApp"><i class="fab fa-whatsapp"></i></span>';
     }

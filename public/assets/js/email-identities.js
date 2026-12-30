@@ -330,6 +330,72 @@
     });
   });
 
+  // Receive email replies in the Inbox (SES receipt rule → SNS → webhook).
+  function renderInbound(d) {
+    d = d || {};
+    var on = !!d.connected;
+    $('#sesInboundCard').attr('data-connected', on ? '1' : '0');
+    $('#sesInboundBadge').attr('class', 'badge border ' + (on ? 'bg-success-subtle text-success border-success-subtle' : 'bg-secondary-subtle text-secondary border-secondary-subtle')).text(on ? 'On' : 'Off');
+    $('.js-inbound-details').toggleClass('d-none', !on);
+    $('#sesInboundOff').toggleClass('d-none', !on);
+    $('#sesInboundSave').html('<i class="fas fa-plug me-1"></i>' + (on ? 'Update' : 'Set up'));
+    $('.js-inbound-reply').text(d.reply_address || '');
+    $('.js-inbound-mx-host').text(d.mx_host || '');
+    $('.js-inbound-mx-value').text(d.mx_value || '');
+    var $state = $('.js-inbound-mx-state');
+    if (!d.mx_checked) {
+      $state.attr('class', 'js-inbound-mx-state text-muted').text('Not checked');
+    } else if (d.mx_ok) {
+      $state.attr('class', 'js-inbound-mx-state text-success').text('Found');
+    } else {
+      $state.attr('class', 'js-inbound-mx-state text-danger').text('Not found yet');
+    }
+  }
+
+  $(document).on('submit', '#sesInboundForm', function (e) {
+    e.preventDefault();
+    var btn = document.getElementById('sesInboundSave');
+    var msg = document.querySelector('.js-inbound-msg');
+    busy(btn, true, 'Setting up…');
+    post('email-manager/ses-inbound', { domain: $('#sesInboundDomain').val() }).then(function (res) {
+      busy(btn, false);
+      setMsg(msg, res.success ? res.message : errorText(res), !!res.success);
+      if (!res.success) return;
+      toast('Email receiving set up');
+      renderInbound(res.data);
+    });
+  });
+
+  $(document).on('click', '#sesInboundCheck', function () {
+    var btn = this;
+    var msg = document.querySelector('.js-inbound-msg');
+    busy(btn, true, 'Checking…');
+    APP.get(url('email-manager/ses-inbound'), {}, { global: false }).done(function (res) {
+      var d = (res && res.data) || {};
+      renderInbound(d);
+      setMsg(msg, !d.connected ? 'Email receiving is not set up yet.' : (d.mx_ok ? 'MX record found. Replies will arrive in the Inbox.' : 'MX record not found yet. DNS changes can take up to a few hours.'), !!(d.connected && d.mx_ok));
+    }).fail(function (xhr) {
+      setMsg(msg, errorText(xhr && xhr.responseJSON), false);
+    }).always(function () {
+      busy(btn, false);
+    });
+  });
+
+  $(document).on('click', '#sesInboundOff', function () {
+    APP.confirm({
+      title: 'Turn off email receiving?',
+      text: 'Replies to campaigns will no longer reach the Inbox. Emails already received stay.',
+      confirmText: 'Yes, turn off'
+    }).then(function (result) {
+      if (!result.isConfirmed) return;
+      var msg = document.querySelector('.js-inbound-msg');
+      post('email-manager/ses-inbound/delete', {}).then(function (res) {
+        setMsg(msg, res.success ? res.message : errorText(res), !!res.success);
+        if (res.success) renderInbound(res.data);
+      });
+    });
+  });
+
   // Marketing footer postal address (Settings → Email Settings).
   $(document).on('submit', '#emailComplianceForm', function (e) {
     e.preventDefault();

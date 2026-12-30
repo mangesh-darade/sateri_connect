@@ -33,7 +33,7 @@ class Chat extends BaseController
 
         $contactId = (int) ($this->request->getGet('contact_id') ?? 0);
         $channel   = strtolower(trim((string) ($this->request->getGet('channel') ?? 'whatsapp')));
-        if (! in_array($channel, ['all', 'whatsapp', 'instagram', 'messenger'], true)) {
+        if (! in_array($channel, ['all', 'whatsapp', 'instagram', 'messenger', 'email'], true)) {
             $channel = 'whatsapp';
         }
         $settings  = service('settingsService');
@@ -46,7 +46,22 @@ class Chat extends BaseController
             'whatsapp'  => ['title' => (string) (setting('business_phone', 'WhatsApp Inbox') ?? 'WhatsApp Inbox'), 'subtitle' => 'WABA Number'],
             'instagram' => ['title' => 'Instagram Inbox', 'subtitle' => 'Instagram Messaging'],
             'messenger' => ['title' => 'Messenger Inbox', 'subtitle' => 'Facebook Messenger'],
+            'email'     => ['title' => 'Email Inbox', 'subtitle' => 'Email replies'],
         ];
+
+        // Email gets its own mail-style screen (list, reading pane, reply box).
+        if ($channel === 'email') {
+            return $this->render('chat/email', [
+                'pageTitle' => 'Email Inbox',
+                'chatPage'  => true,
+                'contactId' => $contactId,
+                'agents'    => model(UserModel::class)
+                    ->select('id, name')
+                    ->where('status', 'active')
+                    ->orderBy('name', 'ASC')
+                    ->findAll(200),
+            ]);
+        }
 
         return $this->render('chat/index', [
             'pageTitle'       => $channelLabels[$channel]['title'] ?? 'Inbox',
@@ -211,7 +226,7 @@ class Chat extends BaseController
             $status = strtolower(trim((string) ($this->request->getGet('status') ?? 'open')));
             $filter = strtolower(trim((string) ($this->request->getGet('filter') ?? '')));
             $channel = strtolower(trim((string) ($this->request->getGet('channel') ?? 'all')));
-            if (! in_array($channel, ['all', 'whatsapp', 'instagram', 'messenger'], true)) {
+            if (! in_array($channel, ['all', 'whatsapp', 'instagram', 'messenger', 'email'], true)) {
                 $channel = 'all';
             }
             $unreadOnly = (int) ($this->request->getGet('unread_only') ?? 0) === 1;
@@ -247,6 +262,10 @@ class Chat extends BaseController
             }
             if ($hasExternalId) {
                 $select .= ', c.external_id';
+            }
+            // The email list shows the subject of the last message.
+            if ($channel === 'email') {
+                $select .= ', m.payload AS last_message_payload';
             }
 
             $builder = $db->table('conversations cv')
@@ -337,7 +356,8 @@ class Chat extends BaseController
                 $rowChannel = (string) ($row['channel'] ?? $row['contact_channel'] ?? 'whatsapp');
                 $rawStatus  = (string) ($row['status'] ?? 'open');
                 $status     = \App\Libraries\InboxStatus::normalize($rawStatus);
-                $within24h  = contact_within_24h_window([
+                // Email has no reply window.
+                $within24h  = $rowChannel === 'email' || contact_within_24h_window([
                     'id'            => (int) ($row['contact_id'] ?? 0),
                     'last_reply_at' => $row['last_reply_at'] ?? null,
                 ], false);
@@ -348,6 +368,11 @@ class Chat extends BaseController
                         && in_array($status, [\App\Libraries\InboxStatus::OPEN, \App\Libraries\InboxStatus::PENDING], true);
                 }
                 $ctwa = $hasCtwa ? trim((string) ($row['ctwa_referral'] ?? '')) : '';
+                $subject = '';
+                if ($rowChannel === 'email' && ! empty($row['last_message_payload'])) {
+                    $lastPayload = json_decode((string) $row['last_message_payload'], true);
+                    $subject     = is_array($lastPayload) ? (string) ($lastPayload['subject'] ?? '') : '';
+                }
                 $normalized[] = [
                     'id'              => (int) ($row['id'] ?? 0),
                     'contact_id'      => (int) ($row['contact_id'] ?? 0),
@@ -373,6 +398,7 @@ class Chat extends BaseController
                     'intervened_at'   => $hasIntervened ? ($row['intervened_at'] ?? null) : null,
                     'ctwa_referral'   => $ctwa !== '' ? $ctwa : null,
                     'is_ctwa'         => $ctwa !== '',
+                    'subject'         => $subject,
                 ];
             }
 
@@ -463,7 +489,7 @@ class Chat extends BaseController
                 'conversation'    => $conversation,
                 'messages'        => $messages,
                 'notes'           => $notes,
-                'within_24h'      => contact_within_24h_window($contact, true),
+                'within_24h'      => $channel === 'email' || contact_within_24h_window($contact, true),
                 'status_updates'  => $statusUpdates,
                 'reactions'       => $reactions,
             ]);
@@ -496,7 +522,7 @@ class Chat extends BaseController
         }
 
         $channel = strtolower(trim((string) ($contact['channel'] ?? 'whatsapp'))) ?: 'whatsapp';
-        $within24h = contact_within_24h_window($contact, true);
+        $within24h = $channel === 'email' || contact_within_24h_window($contact, true);
 
         if ($channel !== 'whatsapp' && $messageType === 'template') {
             return $this->jsonResponse(false, null, 'Templates are only available on WhatsApp.', [], 422);
@@ -529,7 +555,32 @@ class Chat extends BaseController
             $mediaUrl     = (string) ($input['media_url'] ?? '');
             $externalId   = null;
 
-            if (in_array($channel, ['instagram', 'messenger'], true)) {
+            if ($channel === 'email') {
+                $attachment = null;
+                $file       = $this->request->getFile('file') ?? $this->request->getFile('media');
+                if ($file !== null && $file->isValid()) {
+                    $mime    = $file->getMimeType() ?: 'application/octet-stream';
+                    $problem = \App\Libraries\MediaPolicy::check($mime, (int) $file->getSize());
+                    if ($problem !== null) {
+                        return $this->jsonResponse(false, null, $problem, [], 422);
+                    }
+                    $dir = WRITEPATH . 'uploads/media/';
+                    if (! is_dir($dir)) {
+                        mkdir($dir, 0755, true);
+                    }
+                    $name = $file->getRandomName();
+                    $file->move($dir, $name);
+                    $attachment  = ['path' => $dir . $name, 'name' => $file->getClientName(), 'mime' => $mime];
+                    $mediaUrl    = site_url('media/serve/' . $name);
+                    $messageType = \App\Libraries\MediaPolicy::typeOf($mime);
+                }
+
+                $sent = (new \App\Libraries\EmailInboundService())->reply($contact, $content, $attachment, (int) ($this->currentUser['id'] ?? 0) ?: null);
+                if (! $sent['ok']) {
+                    return $this->jsonResponse(false, null, $sent['message'], [], $sent['status']);
+                }
+                $result = $sent['data'] ?? [];
+            } elseif (in_array($channel, ['instagram', 'messenger'], true)) {
                 $pageApi = service('pageMessaging');
                 if (! $pageApi->isConfigured()) {
                     return $this->jsonResponse(false, null, 'Page messaging is not configured. Add Page ID + Page Access Token in Settings.', [], 422);
@@ -1052,8 +1103,10 @@ class Chat extends BaseController
             }
         }
 
+        $contact = model(ContactModel::class)->find($contactId);
         model(ContactModel::class)->update($contactId, ['assigned_to' => $assignedTo]);
-        $conversation = model(ConversationModel::class)->findOrCreateForContact($contactId);
+        // Use the contact's own channel: an email chat has no WhatsApp conversation.
+        $conversation = model(ConversationModel::class)->findOrCreateForContact($contactId, (string) ($contact['channel'] ?? 'whatsapp'));
         model(ConversationModel::class)->update((int) $conversation['id'], ['assigned_to' => $assignedTo]);
 
         (new ActivityLogger())->log('assign', 'chat', 'Conversation assigned', [

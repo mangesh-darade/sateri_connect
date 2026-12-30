@@ -75,7 +75,7 @@ class SesBounceTrackingService
             'Action'         => 'SetTopicAttributes',
             'TopicArn'       => $arn,
             'AttributeName'  => 'Policy',
-            'AttributeValue' => $this->topicPolicy($arn, $sets),
+            'AttributeValue' => $this->topicPolicy($arn, $sets, (new SesInboundService($this->settings, $this->ses))->ruleArn($arn)),
         ]);
         if (! $policy['ok']) {
             return $this->fail(502, $this->permissionHint($policy['error'], 'sns:SetTopicAttributes'));
@@ -148,17 +148,21 @@ class SesBounceTrackingService
     }
 
     /**
-     * Topic access policy: account owner keeps full control, SES may publish only for these configuration sets.
+     * Topic access policy: account owner keeps full control, SES may publish only for these configuration sets
+     * and, when email receiving is connected, for this client's receipt rule.
      *
      * @param list<string> $configurationSets
      */
-    protected function topicPolicy(string $topicArn, array $configurationSets): string
+    public function topicPolicy(string $topicArn, array $configurationSets, string $receiptRuleArn = ''): string
     {
         [, , , $region, $account] = array_pad(explode(':', $topicArn), 6, '');
         $sourceArns = array_map(
             static fn (string $set): string => 'arn:aws:ses:' . $region . ':' . $account . ':configuration-set/' . $set,
             $configurationSets
         );
+        if ($receiptRuleArn !== '') {
+            $sourceArns[] = $receiptRuleArn;
+        }
 
         return (string) json_encode([
             'Version'   => '2012-10-17',

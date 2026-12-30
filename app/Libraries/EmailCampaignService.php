@@ -41,7 +41,10 @@ class EmailCampaignService
             return ['ok' => false, 'sent' => 0, 'message' => $e->getMessage(), 'paused' => true];
         }
 
-        $model->update($id, ['status' => 'sending', 'last_error' => null]);
+        // Claim the campaign in one UPDATE so two Send requests cannot both deliver it.
+        if (! $this->claimForSending($id)) {
+            return ['ok' => false, 'sent' => 0, 'message' => 'This campaign is already being sent. Please wait and refresh the page.', 'busy' => true];
+        }
 
         $mailer = service('emailProvider');
 
@@ -97,6 +100,11 @@ class EmailCampaignService
         $options['unsubscribe_url'] = $unsubUrl;
         $options['campaign_id']     = $id;
         $options['purpose']         = \App\Models\EmailSenderModel::PURPOSE_MARKETING;
+        // Replies come back to the Inbox when email receiving is set up.
+        $replyTo = (new SesInboundService($settings))->replyAddress($id);
+        if ($replyTo !== '') {
+            $options['reply_to'] = $replyTo;
+        }
         $options += (new EmailSenderService($settings))->fromOptions(
             ! empty($camp['sender_id']) ? (int) $camp['sender_id'] : null
         );
@@ -252,6 +260,24 @@ class EmailCampaignService
             'provider' => (string) ($result['provider'] ?? ''),
             'data'     => $result['data'] ?? null,
         ];
+    }
+
+    /**
+     * Marks the campaign as sending. A campaign left in sending for over an hour
+     * (server stopped mid-send) can be claimed again.
+     */
+    protected function claimForSending(int $id): bool
+    {
+        $model = model(EmailHtmlCampaignModel::class);
+        $stale = date('Y-m-d H:i:s', strtotime('-60 minutes'));
+
+        $model->groupStart()
+            ->where('status !=', 'sending')
+            ->orWhere('updated_at <', $stale)
+            ->groupEnd()
+            ->update($id, ['status' => 'sending', 'last_error' => null]);
+
+        return $model->db->affectedRows() > 0;
     }
 
     /**

@@ -196,6 +196,62 @@ $steps = [
             </div>
         </div>
     </div>
+
+    <!-- Receive email replies in the Inbox (SES receipt rule → SNS → webhook) -->
+    <?php $ie = $inboundEmail ?? []; ?>
+    <div class="card border-0 shadow-sm mb-3" id="sesInboundCard" data-connected="<?= ! empty($ie['connected']) ? '1' : '0' ?>">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-start gap-3">
+                <div class="es-stat-icon bg-primary-subtle text-primary"><i class="fas fa-inbox"></i></div>
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex align-items-center gap-2">
+                        <h6 class="mb-0 fw-bold">Receive Replies in the Inbox</h6>
+                        <span class="badge border <?= ! empty($ie['connected']) ? 'bg-success-subtle text-success border-success-subtle' : 'bg-secondary-subtle text-secondary border-secondary-subtle' ?>" id="sesInboundBadge"><?= ! empty($ie['connected']) ? 'On' : 'Off' ?></span>
+                    </div>
+                    <div class="small text-muted">Customers' replies to your email campaigns arrive in Team Inbox &gt; Email, and your team answers from there. Use a separate sub-domain such as <code>reply.yourdomain.com</code>: its MX record points to Amazon, so your normal mailbox is not touched.</div>
+                    <?php if (empty($ie['bounce_ready'])): ?>
+                    <div class="small text-warning-emphasis mt-1"><i class="fas fa-exclamation-triangle me-1"></i>Connect Bounce &amp; Delivery Tracking above first. Incoming email uses the same Amazon link.</div>
+                    <?php endif; ?>
+
+                    <div class="js-inbound-details mt-2 <?= empty($ie['connected']) ? 'd-none' : '' ?>">
+                        <div class="small">Reply address on campaigns: <code class="js-inbound-reply"><?= esc($ie['reply_address'] ?? '') ?></code></div>
+                        <div class="small mt-1">Add this DNS record at your DNS provider:</div>
+                        <div class="table-responsive">
+                            <table class="table table-sm small mb-1">
+                                <thead><tr><th>Type</th><th>Name</th><th>Value</th><th>Status</th></tr></thead>
+                                <tbody>
+                                    <tr>
+                                        <td>MX</td>
+                                        <td><code class="js-inbound-mx-host"><?= esc($ie['mx_host'] ?? '') ?></code></td>
+                                        <td><code class="js-inbound-mx-value"><?= esc($ie['mx_value'] ?? '') ?></code></td>
+                                        <td class="js-inbound-mx-state text-muted">Not checked</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="small text-muted">Emails larger than 150 KB (with big attachments) are not delivered by Amazon on this route.</div>
+                    </div>
+
+                    <?php if ($canSetup): ?>
+                    <form id="sesInboundForm" class="row g-2 align-items-end mt-1" novalidate>
+                        <div class="col-sm-7 col-lg-5">
+                            <label class="form-label small mb-1" for="sesInboundDomain">Reply sub-domain</label>
+                            <input type="text" class="form-control form-control-sm" id="sesInboundDomain" name="domain" maxlength="253" placeholder="reply.yourdomain.com" value="<?= esc($ie['domain'] ?? '', 'attr') ?>" autocomplete="off">
+                        </div>
+                        <div class="col-auto d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="sesInboundCheck"><i class="fas fa-sync-alt me-1"></i>Check DNS</button>
+                            <?php if (function_exists('can') && can('emails.delete')): ?>
+                            <button type="button" class="btn btn-sm btn-outline-danger <?= empty($ie['connected']) ? 'd-none' : '' ?>" id="sesInboundOff"><i class="fas fa-power-off me-1"></i>Turn off</button>
+                            <?php endif; ?>
+                            <button type="submit" class="btn btn-sm btn-wa" id="sesInboundSave"><i class="fas fa-plug me-1"></i><?= ! empty($ie['connected']) ? 'Update' : 'Set up' ?></button>
+                        </div>
+                    </form>
+                    <?php endif; ?>
+                    <div class="small mt-1 js-inbound-msg"></div>
+                </div>
+            </div>
+        </div>
+    </div>
     <?php endif; ?>
 
     <!-- Marketing footer / compliance -->

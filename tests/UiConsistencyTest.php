@@ -15,7 +15,7 @@ $js    = $root . '/public/assets/js';
 const SKIP_DIRS  = ['layouts', 'auth', 'install', 'platform', 'public', 'errors'];
 const SKIP_FILES = ['smart_forms/public.php', 'wallet/invoice.php', 'api_docs/index.php', 'guide/index.php'];
 /** Full-screen tools: no `.page-list` wrapper. */
-const FULL_SCREEN = ['chat/index.php', 'automations/builder.php'];
+const FULL_SCREEN = ['chat/index.php', 'chat/email.php', 'automations/builder.php'];
 
 $problems = [];
 

@@ -3326,7 +3326,7 @@ Create an HTML email campaign draft on the left and see every email campaign on 
 - Status after send: sent if at least one email was delivered, otherwise failed. `failed_count` shows the failed recipients.
 - Delete removes the campaign record. Email logs are not deleted here.
 - Activity log entries: `email_campaign_save`, `email_campaign_send`, `email_campaign_delete` (module `emails`), and `email_campaign_sent` or `email_campaign_failed` from the send.
-- Double submit: the send button is disabled while the request runs.
+- Double submit: the send button is disabled while the request runs. The server also refuses a second Send while the campaign is sending ("This campaign is already being sent.", HTTP 409). A campaign stuck in sending for over an hour can be claimed again.
 
 ### If something goes wrong
 - "Name and subject are required." - fill both fields.
@@ -3827,6 +3827,9 @@ Setup for Amazon SES: domains, DNS records, sender addresses, bounce tracking, t
 | Remove (domain or sender) | Asks "Remove ...?" then removes it from this app only (the AWS identity stays) | `POST email-manager/senders/{id}/delete`, `emails.delete` |
 | Check status (bounce card) | Asks AWS whether the webhook subscription is confirmed | `GET email-manager/ses-bounce-tracking`, `emails.view` |
 | Connect / Reconnect (bounce card) | Creates the SNS topic, subscribes the webhook, creates two SES configuration sets and their event rules | `POST email-manager/ses-bounce-tracking`, `emails.send` |
+| Check DNS (Receive Replies card) | Shows receiving status, reply address and whether the MX record is live | `GET email-manager/ses-inbound`, `emails.view` |
+| Set up / Update (Receive Replies card) | Checks the sub-domain belongs to this client and is verified, adds this client's SES receipt rule (SNS action to the bounce topic); campaign replies then arrive in Team Inbox > Email | `POST email-manager/ses-inbound`, `emails.send` |
+| Turn off (Receive Replies card) | Deletes this client's receipt rule; received chats stay | `POST email-manager/ses-inbound/delete`, `emails.delete` |
 | Save Address | Saves the postal address shown in the footer | `POST settings/save` (section `email_compliance`), `settings.edit` |
 
 ### Step by step

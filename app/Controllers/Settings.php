@@ -295,6 +295,7 @@ class Settings extends BaseController
             'sesReady'      => trim($ses['access_key']) !== '' && trim($ses['secret_key']) !== '',
             'sesRegion'     => $ses['region'],
             'bounceTracking' => (new \App\Libraries\SesBounceTrackingService($settings))->status(false),
+            'inboundEmail'   => (new \App\Libraries\SesInboundService($settings))->status(false),
             'fromEmail'     => $ses['from_email'],
             'fromName'      => $ses['from_name'],
             'marketingFromEmail' => $ses['marketing_from_email'],

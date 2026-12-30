@@ -290,6 +290,13 @@ class SesEmailDriver extends AbstractEmailDriver
         }
 
         $headers = $this->listUnsubscribeHeaders($options, $toEmail);
+        // Inbox replies: keep the answer in the customer's email thread.
+        foreach (['In-Reply-To', 'References'] as $name) {
+            $value = trim((string) ($options['headers'][$name] ?? ''));
+            if ($value !== '' && preg_match('/^[\x21-\x7E ]{1,900}$/', $value) === 1) {
+                $headers[$name] = $value;
+            }
+        }
         if ($headers !== []) {
             $payload['Content']['Simple']['Headers'] = array_map(
                 static fn (string $name, string $value) => ['Name' => $name, 'Value' => $value],
@@ -601,6 +608,26 @@ class SesEmailDriver extends AbstractEmailDriver
     }
 
     /**
+     * Amazon SES classic (v1) Query API call, used for email receiving (receipt rules), e.g. Action=CreateReceiptRule.
+     * XML answers are turned into the same array shape as JSON ones.
+     *
+     * @param array<string, string> $params
+     *
+     * @return array{ok: bool, status: int, decoded: mixed, error: string, retryable: bool}
+     */
+    public function sesClassicRequest(array $params): array
+    {
+        $this->loadCredentials();
+        if ($this->accessKey === '' || $this->secretKey === '') {
+            return ['ok' => false, 'status' => 0, 'decoded' => null, 'error' => 'Amazon SES Access Key or Secret Key is not configured in Settings.', 'retryable' => false];
+        }
+
+        $body = http_build_query($params + ['Version' => '2010-12-01'], '', '&', PHP_QUERY_RFC3986);
+
+        return $this->signedRequest('POST', '/', $body, 'ses', 'application/x-www-form-urlencoded');
+    }
+
+    /**
      * AWS SigV4 signed HTTPS request (SES v2 by default).
      *
      * @return array{ok: bool, status: int, decoded: mixed, error: string, retryable: bool}
@@ -674,6 +701,13 @@ class SesEmailDriver extends AbstractEmailDriver
         }
 
         $decoded = json_decode((string) $rawResponse, true);
+        // The SES classic Query API may answer in XML.
+        if ($decoded === null && str_starts_with(ltrim((string) $rawResponse), '<')) {
+            $xml = @simplexml_load_string((string) $rawResponse);
+            if ($xml !== false) {
+                $decoded = json_decode((string) json_encode($xml), true);
+            }
+        }
 
         if ($httpCode >= 200 && $httpCode < 300) {
             return ['ok' => true, 'status' => $httpCode, 'decoded' => $decoded, 'error' => '', 'retryable' => false];

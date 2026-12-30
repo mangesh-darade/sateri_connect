@@ -42,7 +42,7 @@ class ChatBackupService
     private const CONVERSATION_FIELDS   = ['channel', 'page_id', 'status', 'assigned_to', 'unread_count', 'intervened_at', 'ctwa_referral', 'created_at'];
     private const CONVERSATION_STATUSES = ['open', 'pending', 'resolved', 'chatbot', 'intervened', 'closed'];
     private const MESSAGE_STATUSES      = ['pending', 'sent', 'delivered', 'read', 'failed', 'received'];
-    private const CHANNELS              = ['whatsapp', 'instagram', 'messenger'];
+    private const CHANNELS              = ['whatsapp', 'instagram', 'messenger', 'email'];
 
     private ChatTransferService $transfer;
 

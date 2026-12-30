@@ -1350,7 +1350,11 @@ class Campaigns extends BaseController
             $result = (new \App\Libraries\EmailCampaignService())->dispatch($camp, $this->userId());
             $ok     = (bool) ($result['ok'] ?? false);
 
-            log_activity('run', 'campaigns', 'Email campaign launched: ' . ($camp['name'] ?? ('#' . $id)), [
+            if (! empty($result['busy'])) {
+                return $this->jsonResponse(false, ['id' => $id, 'channel' => 'email', 'status' => 'sending'], (string) $result['message'], [], 409);
+            }
+
+            log_activity('run', 'campaigns', 'Email campaign launched:' . ($camp['name'] ?? ('#' . $id)), [
                 'campaign_id' => $id,
                 'ok'          => $ok,
                 'sent'        => (int) ($result['sent'] ?? 0),
